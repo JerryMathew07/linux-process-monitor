@@ -99,27 +99,27 @@ int main() {
                   return a.pid < b.pid;
                });
 
+    std::cout << std::left
+              << std::setw(10) << "PID"
+              << std::setw(25) << "NAME"
+              << std::setw(14) << "RSS (kB)"
+              << "STATE\n";
+
+    for (const ProcessInfo& process : processes) {
+        const std::string display_name =
+            process.name.size() > 24
+                ? process.name.substr(0, 21) + "..."
+                : process.name;
+
         std::cout << std::left
-                  << std::setw(10) << "PID"
-                  << std::setw(25) << "NAME"
-                  << std::setw(14) << "RSS (kB)"
-                  << "STATE\n";
-
-        for (const ProcessInfo& process : processes) {
-            const std::string display_name =
-                process.name.size() > 24
-                    ? process.name.substr(0, 21) + "..."
-                    : process.name;
-
-            std::cout << std::left
-                      << std::setw(10) << process.pid
-                      << std::setw(25) << display_name
-                      << std::setw(14)
-                      << (process.has_rss
-                             ? std::to_string(process.rss_kb)
-                             : "N/A")
-                      << process.state << '\n';
-        }
+                  << std::setw(10) << process.pid
+                  << std::setw(25) << display_name
+                  << std::setw(14)
+                  << (process.has_rss
+                         ? std::to_string(process.rss_kb)
+                         : "N/A")
+                  << process.state << '\n';
+    }
     return 0;
 }
 
