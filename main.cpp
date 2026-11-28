@@ -5,15 +5,21 @@
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace fs = std::filesystem;
 
+struct ProcessInfo {
+    int pid;
+    std::string name;
+    std::string state;
+    unsigned long long rss_kb;
+    bool has_rss;
+};
+
 int main() {
-    std::cout << std::left
-              << std::setw(10) << "PID"
-              << std::setw(25) << "NAME"
-              << std::setw(14) << "RSS (kB)"
-              << "STATE\n";
+
+    std::vector<ProcessInfo> processes;
 
     try {
         for (const auto& entry : fs::directory_iterator("/proc")) {
@@ -64,19 +70,57 @@ int main() {
             if (name.empty() || state.empty()) {
                 continue;
             }
-	    const std::string display_name = name.size() > 24 ? name.substr(0, 21) + "..." : name;
 
-            std::cout << std::left
-                      << std::setw(10) << pid
-                      << std::setw(25) << display_name
-                      << std::setw(14)
-                      << (has_rss ? std::to_string(rss_kb) : "N/A")
-                      << state << '\n';
+            processes.push_back({
+                std::stoi(pid),
+                name,
+                state,
+                rss_kb,
+                has_rss
+            });
         }
     } catch (const fs::filesystem_error& error) {
         std::cerr << "Cannot scan /proc: " << error.what() << '\n';
         return 1;
     }
 
+    std::sort(processes.begin(), processes.end(),
+              [](const ProcessInfo& a, const ProcessInfo& b) {
+                  // Processes with reported memory come first.
+                  if (a.has_rss != b.has_rss) {
+                      return a.has_rss;
+                  }
+
+                  // Larger memory usage comes first.
+                  if (a.has_rss && a.rss_kb != b.rss_kb) {
+                      return a.rss_kb > b.rss_kb;
+                  }
+
+                  return a.pid < b.pid;
+               });
+
+        std::cout << std::left
+                  << std::setw(10) << "PID"
+                  << std::setw(25) << "NAME"
+                  << std::setw(14) << "RSS (kB)"
+                  << "STATE\n";
+
+        for (const ProcessInfo& process : processes) {
+            const std::string display_name =
+                process.name.size() > 24
+                    ? process.name.substr(0, 21) + "..."
+                    : process.name;
+
+            std::cout << std::left
+                      << std::setw(10) << process.pid
+                      << std::setw(25) << display_name
+                      << std::setw(14)
+                      << (process.has_rss
+                             ? std::to_string(process.rss_kb)
+                             : "N/A")
+                      << process.state << '\n';
+        }
     return 0;
 }
+
+
