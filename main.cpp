@@ -136,12 +136,12 @@ int main() {
                      << process.state << '\n';
             ++displayed;
          }
-    std::cout << "\nRefresh #" << ++refresh_count
-              <<" | Interval: 1 second | Sort: memory | Ctrl+C to quit\n";
-    std::cout << "\033[J";
-    std::cout.flush();
+        std::cout << "\nRefresh #" << ++refresh_count
+                  <<" | Interval: 1 second | Sort: memory | Ctrl+C to quit\n";
+        std::cout << "\033[J";
+        std::cout.flush();
 
-    std::this_thread::sleep_until(next_refresh);
+        std::this_thread::sleep_until(next_refresh);
     }
     return 0;
 }
