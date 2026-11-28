@@ -6,6 +6,8 @@
 #include <sstream>
 #include <string>
 #include <vector>
+#include <chrono>
+#include <thread>
 
 namespace fs = std::filesystem;
 
@@ -18,109 +20,128 @@ struct ProcessInfo {
 };
 
 int main() {
+    std::cout << "\033[2J\033[H";
+    int refresh_count = 0;
 
-    std::vector<ProcessInfo> processes;
+    while (true) {
+        const auto next_refresh = 
+            std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
-    try {
-        for (const auto& entry : fs::directory_iterator("/proc")) {
-            const std::string pid = entry.path().filename().string();
+        std::vector<ProcessInfo> processes;
 
-            // Process directories have names containing only digits.
-            const bool is_pid = !pid.empty() &&
-                std::all_of(pid.begin(), pid.end(), [](char c) {
-                    return c >= '0' && c <= '9';
-                });
+        try {
+            for (const auto& entry : fs::directory_iterator("/proc")) {
+                const std::string pid = entry.path().filename().string();
 
-            if (!is_pid) {
-                continue;
-            }
+                // Process directories have names containing only digits.
+                const bool is_pid = !pid.empty() &&
+                    std::all_of(pid.begin(), pid.end(), [](char c) {
+                        return c >= '0' && c <= '9';
+                    });
 
-            std::ifstream status(entry.path() / "status");
+                if (!is_pid) {
+                    continue;
+                }
 
-            // A process may exit before we open its status file.
-            // Permissions may also prevent us from reading it.
-            if (!status) {
-                continue;
-            }
+                std::ifstream status(entry.path() / "status");
 
-            std::string name;
-            std::string state;
-            std::string line;
+                // A process may exit before we open its status file.
+                // Permissions may also prevent us from reading it.
+                if (!status) {
+                    continue;
+                }
 
-            unsigned long long rss_kb = 0;
-            bool has_rss = false;
+                std::string name;
+                std::string state;
+                std::string line;
 
-            while (std::getline(status, line)) {
-                std::istringstream row(line);
-                std::string key;
-                row >> key;
+                unsigned long long rss_kb = 0;
+                bool has_rss = false;
 
-                if (key == "Name:") {
-                    std::getline(row >> std::ws, name);
-                } else if (key == "State:") {
-                    std::getline(row >> std::ws, state);
-                } else if (key == "VmRSS:") {
-                    if (row >> rss_kb) {
-                       has_rss = true;
+                while (std::getline(status, line)) {
+                    std::istringstream row(line);
+                    std::string key;
+                    row >> key;
+
+                    if (key == "Name:") {
+                        std::getline(row >> std::ws, name);
+                    } else if (key == "State:") {
+                        std::getline(row >> std::ws, state);
+                    } else if (key == "VmRSS:") {
+                        if (row >> rss_kb) {
+                           has_rss = true;
+                        }
                     }
                 }
-            }
 
-            // Skip incomplete records.
-            if (name.empty() || state.empty()) {
-                continue;
-            }
+                // Skip incomplete records.
+                if (name.empty() || state.empty()) {
+                    continue;
+                }
 
-            processes.push_back({
-                std::stoi(pid),
-                name,
-                state,
-                rss_kb,
-                has_rss
-            });
+                processes.push_back({
+                    std::stoi(pid),
+                    name,
+                    state,
+                    rss_kb,
+                    has_rss
+                });
+            }
+        } catch (const fs::filesystem_error& error) {
+            std::cerr << "Cannot scan /proc: " << error.what() << '\n';
+            return 1;
         }
-    } catch (const fs::filesystem_error& error) {
-        std::cerr << "Cannot scan /proc: " << error.what() << '\n';
-        return 1;
-    }
 
-    std::sort(processes.begin(), processes.end(),
-              [](const ProcessInfo& a, const ProcessInfo& b) {
-                  // Processes with reported memory come first.
-                  if (a.has_rss != b.has_rss) {
-                      return a.has_rss;
-                  }
+        std::sort(processes.begin(), processes.end(),
+                  [](const ProcessInfo& a, const ProcessInfo& b) {
+                      // Processes with reported memory come first.
+                      if (a.has_rss != b.has_rss) {
+                          return a.has_rss;
+                      }
 
-                  // Larger memory usage comes first.
-                  if (a.has_rss && a.rss_kb != b.rss_kb) {
-                      return a.rss_kb > b.rss_kb;
-                  }
+                      // Larger memory usage comes first.
+                      if (a.has_rss && a.rss_kb != b.rss_kb) {
+                          return a.rss_kb > b.rss_kb;
+                      }
 
-                  return a.pid < b.pid;
-               });
+                      return a.pid < b.pid;
+                   });
 
-    std::cout << std::left
-              << std::setw(10) << "PID"
-              << std::setw(25) << "NAME"
-              << std::setw(14) << "RSS (kB)"
-              << "STATE\n";
-
-    for (const ProcessInfo& process : processes) {
-        const std::string display_name =
-            process.name.size() > 24
-                ? process.name.substr(0, 21) + "..."
-                : process.name;
+        std::cout << "\033[H";
 
         std::cout << std::left
-                  << std::setw(10) << process.pid
-                  << std::setw(25) << display_name
-                  << std::setw(14)
-                  << (process.has_rss
-                         ? std::to_string(process.rss_kb)
-                         : "N/A")
-                  << process.state << '\n';
+                  << std::setw(10) << "PID"
+                  << std::setw(25) << "NAME"
+                  << std::setw(14) << "RSS (kB)"
+                  << "STATE\n";
+
+        int displayed = 0;
+
+        for (const ProcessInfo& process : processes) {
+            if (displayed >= 15) {
+                break;
+            }
+            const std::string display_name =
+                process.name.size() > 24
+                    ? process.name.substr(0, 21) + "..."
+                    : process.name;
+
+            std::cout << std::left
+                      << std::setw(10) << process.pid
+                      << std::setw(25) << display_name
+                      << std::setw(14)
+                      << (process.has_rss
+                             ? std::to_string(process.rss_kb)
+                             : "N/A")
+                     << process.state << '\n';
+            ++displayed;
+         }
+    std::cout << "\nRefresh #" << ++refresh_count
+              <<" | Interval: 1 second | Sort: memory | Ctrl+C to quit\n";
+    std::cout << "\033[J";
+    std::cout.flush();
+
+    std::this_thread::sleep_until(next_refresh);
     }
     return 0;
 }
-
-
