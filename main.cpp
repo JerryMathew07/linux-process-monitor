@@ -98,6 +98,114 @@ std::optional<CpuSample> read_cpu_sample(const fs::path& path){
     };
 }
 
+std::vector<ProcessInfo> collect_processes(
+    std::unordered_map<int, CpuSample>& previous_samples,
+    long ticks_per_second) {
+
+    std::vector<ProcessInfo> processes;
+    std::unordered_map<int, CpuSample> current_samples;
+
+    for (const auto& entry : fs::directory_iterator("/proc")) {
+        const std::string pid = entry.path().filename().string();
+
+        // Process directories have names containing only digits.
+        const bool is_pid = !pid.empty() &&
+            std::all_of(pid.begin(), pid.end(), [](char c) {
+                return c >= '0' && c <= '9';
+            });
+
+        if (!is_pid) {
+            continue;
+        }
+
+        std::ifstream status(entry.path() / "status");
+
+        // A process may exit before we open its status file.
+        // Permissions may also prevent us from reading it.
+        if (!status) {
+            continue;
+        }
+
+        std::string name;
+        std::string state;
+        std::string line;
+
+        unsigned long long rss_kb = 0;
+        bool has_rss = false;
+
+        while (std::getline(status, line)) {
+            std::istringstream row(line);
+            std::string key;
+            row >> key;
+
+            if (key == "Name:") {
+                std::getline(row >> std::ws, name);
+            } else if (key == "State:") {
+                std::getline(row >> std::ws, state);
+            } else if (key == "VmRSS:") {
+                if (row >> rss_kb) {
+                   has_rss = true;
+                }
+            }
+        }
+
+        // Skip incomplete records.
+        if (name.empty() || state.empty()) {
+            continue;
+        }
+
+        const int process_pid = std::stoi(pid);
+
+        double cpu_percent = 0.0;
+        bool has_cpu = false;
+
+        const auto sample = read_cpu_sample(entry.path() / "stat");
+
+        if (sample) {
+            current_samples.emplace(process_pid, *sample);
+
+            const auto previous = previous_samples.find(process_pid);
+
+            if(previous != previous_samples.end()) {
+                const CpuSample& old = previous->second;
+
+                // Only compare samples from the same process instance.
+                if (old.start_ticks == sample->start_ticks &&
+                    sample->ticks >= old.ticks) {
+
+                    const double elapsed =
+                        std::chrono::duration<double>(
+                            sample->sampled_at - old.sampled_at
+                        ).count();
+
+                    if (elapsed > 0.0) {
+                        const double cpu_seconds =
+                            static_cast<double>(sample->ticks - old.ticks)
+                            / ticks_per_second;
+
+                        cpu_percent = cpu_seconds / elapsed * 100;
+                        has_cpu = true;
+                    }
+                }
+            }
+        }
+
+        processes.push_back({
+            process_pid,
+            name,
+            state,
+            rss_kb,
+            has_rss,
+            cpu_percent,
+            has_cpu
+        });
+    }
+
+    previous_samples.swap(current_samples);
+
+    return processes;
+}
+
 void sort_processes(std::vector<ProcessInfo>& processes,
                     SortMode mode) {
     std::sort(processes.begin(), processes.end(),
@@ -145,181 +253,97 @@ const char* sort_mode_name(SortMode mode) {
     return "unknown";
 }
 
-int main() {
-    std::cout << "\033[2J\033[H";
-    int refresh_count = 0;
-    const long ticks_per_second = sysconf(_SC_CLK_TCK);
-    SortMode sort_mode = SortMode::Cpu;
+void display_processes(const std::vector<ProcessInfo>& processes,
+                       SortMode mode,
+                       int refresh_count) {
+    std::cout << "\033[H";
 
-    if(ticks_per_second <= 0) {
-        std::cerr <<"Could not determine CPU ticks per second\n";
+    std::cout << std::left
+              << std::setw(10) << "PID"
+              << std::setw(25) << "NAME"
+              << std::setw(10) << "CPU %"
+              << std::setw(14) << "RSS (kB)"
+              << "STATE\033[K\n";
+
+    int displayed = 0;
+
+    for (const ProcessInfo& process : processes) {
+        if (displayed >= 15) {
+            break;
+        }
+
+        const std::string display_name =
+            process.name.size() > 24
+                ? process.name.substr(0, 21) + "..."
+                : process.name;
+
+        std::string cpu_text = "N/A";
+
+        if (process.has_cpu) {
+            std::ostringstream formatted;
+            formatted << std::fixed
+                      << std::setprecision(1)
+                      << process.cpu_percent;
+
+            cpu_text = formatted.str();
+        }
+
+        std::cout << std::left
+                  << std::setw(10) << process.pid
+                  << std::setw(25) << display_name
+                  << std::setw(10) << cpu_text
+                  << std::setw(14)
+                  << (process.has_rss
+                          ? std::to_string(process.rss_kb)
+                          : "N/A")
+                  << process.state << "\033[K\n";
+
+        ++displayed;
+    }
+
+    std::cout << "\033[K\nRefresh #" << refresh_count
+              << " | Interval: 1 second | Sort: "
+              << sort_mode_name(mode)
+              << " | Ctrl+C to quit\033[K\n";
+
+    std::cout << "\033[J";
+    std::cout.flush();
+}
+
+int main() {
+    const long ticks_per_second = sysconf(_SC_CLK_TCK);
+
+    if (ticks_per_second <= 0) {
+        std::cerr << "Could not determine CPU ticks per second\n";
         return 1;
     }
 
     std::unordered_map<int, CpuSample> previous_samples;
+    SortMode sort_mode = SortMode::Cpu;
+    int refresh_count = 0;
+
+    std::cout << "\033[2J\033[H";
 
     while (true) {
         const auto next_refresh =
-            std::chrono::steady_clock::now() + std::chrono::seconds(1);
-
-        std::vector<ProcessInfo> processes;
-        std::unordered_map<int, CpuSample> current_samples;
+            std::chrono::steady_clock::now()
+            + std::chrono::seconds(1);
 
         try {
-            for (const auto& entry : fs::directory_iterator("/proc")) {
-                const std::string pid = entry.path().filename().string();
+            auto processes =
+                collect_processes(previous_samples, ticks_per_second);
 
-                // Process directories have names containing only digits.
-                const bool is_pid = !pid.empty() &&
-                    std::all_of(pid.begin(), pid.end(), [](char c) {
-                        return c >= '0' && c <= '9';
-                    });
+            sort_processes(processes, sort_mode);
 
-                if (!is_pid) {
-                    continue;
-                }
-
-                std::ifstream status(entry.path() / "status");
-
-                // A process may exit before we open its status file.
-                // Permissions may also prevent us from reading it.
-                if (!status) {
-                    continue;
-                }
-
-                std::string name;
-                std::string state;
-                std::string line;
-
-                unsigned long long rss_kb = 0;
-                bool has_rss = false;
-
-                while (std::getline(status, line)) {
-                    std::istringstream row(line);
-                    std::string key;
-                    row >> key;
-
-                    if (key == "Name:") {
-                        std::getline(row >> std::ws, name);
-                    } else if (key == "State:") {
-                        std::getline(row >> std::ws, state);
-                    } else if (key == "VmRSS:") {
-                        if (row >> rss_kb) {
-                           has_rss = true;
-                        }
-                    }
-                }
-
-                // Skip incomplete records.
-                if (name.empty() || state.empty()) {
-                    continue;
-                }
-
-                const int process_pid = std::stoi(pid);
-
-                double cpu_percent = 0.0;
-                bool has_cpu = false;
-
-                const auto sample = read_cpu_sample(entry.path() / "stat");
-
-                if (sample) {
-                    current_samples.emplace(process_pid, *sample);
-
-                    const auto previous = previous_samples.find(process_pid);
-
-                    if(previous != previous_samples.end()) {
-                        const CpuSample& old = previous->second;
-
-                        // Only compare samples from the same process instance.
-                        if (old.start_ticks == sample->start_ticks &&
-                            sample->ticks >= old.ticks) {
-
-                            const double elapsed =
-                                std::chrono::duration<double>(
-                                    sample->sampled_at - old.sampled_at
-                                ).count();
-
-                            if (elapsed > 0.0) {
-                                const double cpu_seconds =
-                                    static_cast<double>(sample->ticks - old.ticks)
-                                    / ticks_per_second;
-
-                                cpu_percent = cpu_seconds / elapsed * 100;
-                                has_cpu = true;
-                            }
-                        }
-                    }
-                }
-
-                processes.push_back({
-                    process_pid,
-                    name,
-                    state,
-                    rss_kb,
-                    has_rss,
-                    cpu_percent,
-                    has_cpu
-                });
-            }
+            display_processes(processes, sort_mode, ++refresh_count);
         } catch (const fs::filesystem_error& error) {
-            std::cerr << "Cannot scan /proc: " << error.what() << '\n';
+            std::cerr << "\nCannot scan /proc: "
+                      << error.what() << '\n';
             return 1;
         }
 
-        previous_samples.swap(current_samples);
-
-        sort_processes(processes, sort_mode);
-
-        std::cout << "\033[H";
-
-        std::cout << std::left
-                  << std::setw(10) << "PID"
-                  << std::setw(25) << "NAME"
-                  << std::setw(10) << "CPU %"
-                  << std::setw(14) << "RSS (kB)"
-                  << "STATE\n";
-
-        int displayed = 0;
-
-        for (const ProcessInfo& process : processes) {
-            if (displayed >= 15) {
-                break;
-            }
-            const std::string display_name =
-                process.name.size() > 24
-                    ? process.name.substr(0, 21) + "..."
-                    : process.name;
-
-            std::string cpu_text = "N/A";
-
-            if(process.has_cpu) {
-                std::ostringstream formatted;
-                formatted << std::fixed
-                          << std::setprecision(1)
-                          << process.cpu_percent;
-
-                cpu_text = formatted.str();
-            }
-
-            std::cout << std::left
-                      << std::setw(10) << process.pid
-                      << std::setw(25) << display_name
-                      << std::setw(10) << cpu_text
-                      << std::setw(14)
-                      << (process.has_rss
-                             ? std::to_string(process.rss_kb)
-                             : "N/A")
-                     << process.state << '\n';
-            ++displayed;
-        }
-        std::cout << "\nRefresh #" << ++refresh_count
-                  << " | Interval: 1 second | Sort: " 
-                  << sort_mode_name(sort_mode)
-                  << " | Ctrl+C to quit\n";
-        std::cout << "\033[J";
-        std::cout.flush();
-
         std::this_thread::sleep_until(next_refresh);
     }
+
     return 0;
 }
