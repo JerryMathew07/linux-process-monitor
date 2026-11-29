@@ -1,3 +1,6 @@
+#include "process_info.h"
+#include "process_sort.h"
+
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -14,43 +17,19 @@
 
 namespace fs = std::filesystem;
 
-struct ProcessInfo {
-    int pid;
-    std::string name;
-    std::string state;
-    unsigned long long rss_kb;
-    bool has_rss;
-
-    double cpu_percent = 0.0l;
-    bool has_cpu = false;
-};
-
 struct CpuSample {
     unsigned long long ticks;
     unsigned long long start_ticks;
     std::chrono::steady_clock::time_point sampled_at;
 };
 
-enum class SortMode {
-    Cpu,
-    Memory,
-    Pid
-};
-
 std::optional<CpuSample> read_cpu_sample(const fs::path& path){
     std::ifstream file(path);
+    std::string text;
 
-    if(!file) {
+    if(!std::getline(file, text, '\0')) {
         return std::nullopt;
     }
-
-    // Read the whole file, including any newline within the process name.
-    std::ostringstream buffer;
-    if (!(buffer << file.rdbuf())) {
-        return std::nullopt;
-    }
-
-    const std::string text = buffer.str();
 
     //Field 2 is a name in parenthesis and may contain spaces.
     const auto name_end = text.rfind(')');
@@ -204,53 +183,6 @@ std::vector<ProcessInfo> collect_processes(
     previous_samples.swap(current_samples);
 
     return processes;
-}
-
-void sort_processes(std::vector<ProcessInfo>& processes,
-                    SortMode mode) {
-    std::sort(processes.begin(), processes.end(),
-              [mode](const ProcessInfo& a, const ProcessInfo& b) {
-                 switch (mode) {
-                    case SortMode::Cpu:
-                        if (a.has_cpu != b.has_cpu) {
-                            return a.has_cpu;
-                        }
-
-                        if (a.has_cpu &&
-                            a.cpu_percent != b.cpu_percent) {
-                            return a.cpu_percent > b.cpu_percent;
-                        }
-                        break;
-
-                    case SortMode::Memory:
-                        if (a.has_rss != b.has_rss) {
-                            return a.has_rss;
-                        }
-
-                        if (a.has_rss && a.rss_kb != b.rss_kb) {
-                            return a.rss_kb  > b.rss_kb;
-                        }
-                        break;
-
-                    case SortMode::Pid:
-                        break;
-                }
-
-                return a.pid < b.pid;
-            });
-}
-
-const char* sort_mode_name(SortMode mode) {
-    switch (mode) {
-        case SortMode::Cpu:
-            return "CPU";
-        case SortMode::Memory:
-            return "memory";
-        case SortMode::Pid:
-            return "PID";
-    }
-
-    return "unknown";
 }
 
 void display_processes(const std::vector<ProcessInfo>& processes,
