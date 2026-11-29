@@ -1,6 +1,7 @@
 #include "process_info.h"
 #include "process_sort.h"
 #include "proc_reader.h"
+#include "cpu_sampler.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -15,15 +16,13 @@
 #include <optional>
 #include <unordered_map>
 #include <unistd.h>
+#include <exception>
 
 namespace fs = std::filesystem;
 
-std::vector<ProcessInfo> collect_processes(
-    std::unordered_map<int, CpuSample>& previous_samples,
-    long ticks_per_second) {
+std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
 
     std::vector<ProcessInfo> processes;
-    std::unordered_map<int, CpuSample> current_samples;
 
     for (const auto& entry : fs::directory_iterator("/proc")) {
         const std::string pid = entry.path().filename().string();
@@ -82,31 +81,11 @@ std::vector<ProcessInfo> collect_processes(
         const auto sample = read_cpu_sample(entry.path() / "stat");
 
         if (sample) {
-            current_samples.emplace(process_pid, *sample);
+            const auto usage = cpu_sampler.observe(process_pid, *sample);
 
-            const auto previous = previous_samples.find(process_pid);
-
-            if(previous != previous_samples.end()) {
-                const CpuSample& old = previous->second;
-
-                // Only compare samples from the same process instance.
-                if (old.start_ticks == sample->start_ticks &&
-                    sample->ticks >= old.ticks) {
-
-                    const double elapsed =
-                        std::chrono::duration<double>(
-                            sample->sampled_at - old.sampled_at
-                        ).count();
-
-                    if (elapsed > 0.0) {
-                        const double cpu_seconds =
-                            static_cast<double>(sample->ticks - old.ticks)
-                            / ticks_per_second;
-
-                        cpu_percent = cpu_seconds / elapsed * 100;
-                        has_cpu = true;
-                    }
-                }
+            if (usage.has_value()) {
+                cpu_percent = *usage;
+                has_cpu = true;
             }
         }
 
@@ -121,8 +100,7 @@ std::vector<ProcessInfo> collect_processes(
         });
     }
 
-    previous_samples.swap(current_samples);
-
+    cpu_sampler.finish_refresh();
     return processes;
 }
 
@@ -184,38 +162,30 @@ void display_processes(const std::vector<ProcessInfo>& processes,
 }
 
 int main() {
-    const long ticks_per_second = sysconf(_SC_CLK_TCK);
+    try {
+        CpuSampler cpu_sampler;
+        SortMode sort_mode = SortMode::Cpu;
+        int refresh_count = 0;
 
-    if (ticks_per_second <= 0) {
-        std::cerr << "Could not determine CPU ticks per second\n";
-        return 1;
-    }
+        std::cout << "\033[2J\033[H";
 
-    std::unordered_map<int, CpuSample> previous_samples;
-    SortMode sort_mode = SortMode::Cpu;
-    int refresh_count = 0;
+        while (true) {
+            const auto next_refresh =
+                std::chrono::steady_clock::now()
+                + std::chrono::seconds(1);
 
-    std::cout << "\033[2J\033[H";
-
-    while (true) {
-        const auto next_refresh =
-            std::chrono::steady_clock::now()
-            + std::chrono::seconds(1);
-
-        try {
-            auto processes =
-                collect_processes(previous_samples, ticks_per_second);
+            auto processes = collect_processes(cpu_sampler);
 
             sort_processes(processes, sort_mode);
 
             display_processes(processes, sort_mode, ++refresh_count);
-        } catch (const fs::filesystem_error& error) {
-            std::cerr << "\nCannot scan /proc: "
-                      << error.what() << '\n';
-            return 1;
-        }
 
-        std::this_thread::sleep_until(next_refresh);
+            std::this_thread::sleep_until(next_refresh);
+        }
+    } catch (const fs::filesystem_error& error) {
+        std::cerr << "\nCannot scan /proc: "
+                  << error.what() << '\n';
+        return 1;
     }
 
     return 0;
