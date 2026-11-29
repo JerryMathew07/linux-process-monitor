@@ -5,6 +5,7 @@ project(linux_process_monitor LANGUAGES CXX)
 add_executable(monitor
     main.cpp
     src/process_sort.cpp
+    src/proc_reader.cpp
 )
 
 target_include_directories(monitor PRIVATE include)
