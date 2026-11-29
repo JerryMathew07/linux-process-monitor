@@ -22,3 +22,31 @@ target_compile_options(monitor PRIVATE
     -Wextra
     -Wpedantic
 )
+
+include(CTest)
+
+if(BUILD_TESTING)
+    add_executable(cpu_sampler_tests
+        tests/cpu_sampler_test.cpp
+        src/cpu_sampler.cpp
+    )
+
+    target_include_directories(cpu_sampler_tests PRIVATE include)
+
+    target_compile_features(cpu_sampler_tests PRIVATE cxx_std_17)
+
+    set_target_properties(cpu_sampler_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(cpu_sampler_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME cpu_sampler
+        COMMAND cpu_sampler_tests
+    )
+endif()
