@@ -31,6 +31,12 @@ struct CpuSample {
     std::chrono::steady_clock::time_point sampled_at;
 };
 
+enum class SortMode {
+    Cpu,
+    Memory,
+    Pid
+};
+
 std::optional<CpuSample> read_cpu_sample(const fs::path& path){
     std::ifstream file(path);
 
@@ -92,10 +98,58 @@ std::optional<CpuSample> read_cpu_sample(const fs::path& path){
     };
 }
 
+void sort_processes(std::vector<ProcessInfo>& processes,
+                    SortMode mode) {
+    std::sort(processes.begin(), processes.end(),
+              [mode](const ProcessInfo& a, const ProcessInfo& b) {
+                 switch (mode) {
+                    case SortMode::Cpu:
+                        if (a.has_cpu != b.has_cpu) {
+                            return a.has_cpu;
+                        }
+
+                        if (a.has_cpu &&
+                            a.cpu_percent != b.cpu_percent) {
+                            return a.cpu_percent > b.cpu_percent;
+                        }
+                        break;
+
+                    case SortMode::Memory:
+                        if (a.has_rss != b.has_rss) {
+                            return a.has_rss;
+                        }
+
+                        if (a.has_rss && a.rss_kb != b.rss_kb) {
+                            return a.rss_kb  > b.rss_kb;
+                        }
+                        break;
+
+                    case SortMode::Pid:
+                        break;
+                }
+
+                return a.pid < b.pid;
+            });
+}
+
+const char* sort_mode_name(SortMode mode) {
+    switch (mode) {
+        case SortMode::Cpu:
+            return "CPU";
+        case SortMode::Memory:
+            return "memory";
+        case SortMode::Pid:
+            return "PID";
+    }
+
+    return "unknown";
+}
+
 int main() {
     std::cout << "\033[2J\033[H";
     int refresh_count = 0;
     const long ticks_per_second = sysconf(_SC_CLK_TCK);
+    SortMode sort_mode = SortMode::Cpu;
 
     if(ticks_per_second <= 0) {
         std::cerr <<"Could not determine CPU ticks per second\n";
@@ -105,7 +159,7 @@ int main() {
     std::unordered_map<int, CpuSample> previous_samples;
 
     while (true) {
-        const auto next_refresh = 
+        const auto next_refresh =
             std::chrono::steady_clock::now() + std::chrono::seconds(1);
 
         std::vector<ProcessInfo> processes;
@@ -214,20 +268,7 @@ int main() {
 
         previous_samples.swap(current_samples);
 
-        std::sort(processes.begin(), processes.end(),
-                  [](const ProcessInfo& a, const ProcessInfo& b) {
-                      // Processes with reported memory come first.
-                      if (a.has_rss != b.has_rss) {
-                          return a.has_rss;
-                      }
-
-                      // Larger memory usage comes first.
-                      if (a.has_cpu && a.cpu_percent != b.cpu_percent) {
-                          return a.cpu_percent > b.cpu_percent;
-                      }
-
-                      return a.pid < b.pid;
-                   });
+        sort_processes(processes, sort_mode);
 
         std::cout << "\033[H";
 
@@ -272,7 +313,9 @@ int main() {
             ++displayed;
         }
         std::cout << "\nRefresh #" << ++refresh_count
-                  <<" | Interval: 1 second | Sort: memory | Ctrl+C to quit\n";
+                  << " | Interval: 1 second | Sort: " 
+                  << sort_mode_name(sort_mode)
+                  << " | Ctrl+C to quit\n";
         std::cout << "\033[J";
         std::cout.flush();
 
