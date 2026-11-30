@@ -2,6 +2,7 @@
 #include "process_sort.h"
 #include "proc_reader.h"
 #include "cpu_sampler.h"
+#include "terminal_session.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -12,11 +13,11 @@
 #include <string>
 #include <vector>
 #include <chrono>
-#include <thread>
 #include <optional>
 #include <unordered_map>
 #include <unistd.h>
 #include <exception>
+#include <csignal>
 
 namespace fs = std::filesystem;
 
@@ -155,21 +156,35 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     std::cout << "\033[K\nRefresh #" << refresh_count
               << " | Interval: 1 second | Sort: "
               << sort_mode_name(mode)
-              << " | Ctrl+C to quit\033[K\n";
+              << " | c:CPU m:memory p:PID q:quit\033[K\n";
 
     std::cout << "\033[J";
     std::cout.flush();
 }
 
+namespace {
+    volatile std::sig_atomic_t stop_requested = 0;
+
+    void request_stop(int) {
+        stop_requested = 1;
+    }
+}
+
 int main() {
     try {
+        std::signal(SIGINT, request_stop);
+        std::signal(SIGTERM, request_stop);
+
         CpuSampler cpu_sampler;
+        TerminalSession terminal;
+
         SortMode sort_mode = SortMode::Cpu;
         int refresh_count = 0;
+        bool running = true;
 
         std::cout << "\033[2J\033[H";
 
-        while (true) {
+        while (running && !stop_requested) {
             const auto next_refresh =
                 std::chrono::steady_clock::now()
                 + std::chrono::seconds(1);
@@ -177,16 +192,54 @@ int main() {
             auto processes = collect_processes(cpu_sampler);
 
             sort_processes(processes, sort_mode);
-
             display_processes(processes, sort_mode, ++refresh_count);
 
-            std::this_thread::sleep_until(next_refresh);
+            // Handle input until the next sampling deadline.
+            while (running && !stop_requested) {
+                const auto now = std::chrono::steady_clock::now();
+
+                if (now >= next_refresh) {
+                    break;
+                }
+
+                const auto remaining =
+                    std::chrono::ceil<std::chrono::milliseconds>(
+                        next_refresh - now);
+
+                const auto key =
+                    terminal.read_key(static_cast<int>(remaining.count()));
+
+                if (!key || stop_requested) {
+                    continue;
+                }
+
+                switch (*key) {
+                    case 'q':
+                        running = false;
+                        break;
+
+                    case 'c':
+                        sort_mode = SortMode::Cpu;
+                        break;
+
+                    case 'm':
+                        sort_mode = SortMode::Memory;
+                        break;
+
+                    case 'p':
+                        sort_mode = SortMode::Pid;
+                        break;
+
+                    default:
+                        continue;
+                }
+            }
         }
-    } catch (const fs::filesystem_error& error) {
-        std::cerr << "\nCannot scan /proc: "
-                  << error.what() << '\n';
+    } catch (const std::exception& error) {
+        std::cerr << "\nMonitor error: " << error.what() << '\n';
         return 1;
     }
 
+    std::cout << '\n';
     return 0;
 }

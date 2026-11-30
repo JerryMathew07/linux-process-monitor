@@ -7,6 +7,7 @@ add_executable(monitor
     src/process_sort.cpp
     src/proc_reader.cpp
     src/cpu_sampler.cpp
+    src/terminal_session.cpp
 )
 
 target_include_directories(monitor PRIVATE include)
