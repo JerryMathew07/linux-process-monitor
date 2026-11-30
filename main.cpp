@@ -38,39 +38,10 @@ std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
             continue;
         }
 
-        std::ifstream status(entry.path() / "status");
+        const auto status =
+            read_process_status(entry.path() / "status");
 
-        // A process may exit before we open its status file.
-        // Permissions may also prevent us from reading it.
         if (!status) {
-            continue;
-        }
-
-        std::string name;
-        std::string state;
-        std::string line;
-
-        unsigned long long rss_kb = 0;
-        bool has_rss = false;
-
-        while (std::getline(status, line)) {
-            std::istringstream row(line);
-            std::string key;
-            row >> key;
-
-            if (key == "Name:") {
-                std::getline(row >> std::ws, name);
-            } else if (key == "State:") {
-                std::getline(row >> std::ws, state);
-            } else if (key == "VmRSS:") {
-                if (row >> rss_kb) {
-                   has_rss = true;
-                }
-            }
-        }
-
-        // Skip incomplete records.
-        if (name.empty() || state.empty()) {
             continue;
         }
 
@@ -92,10 +63,10 @@ std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
 
         processes.push_back({
             process_pid,
-            name,
-            state,
-            rss_kb,
-            has_rss,
+            status->name,
+            status->state,
+            status->rss_kb,
+            status->has_rss,
             cpu_percent,
             has_cpu
         });

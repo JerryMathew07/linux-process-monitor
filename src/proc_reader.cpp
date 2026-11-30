@@ -59,3 +59,49 @@ std::optional<CpuSample> read_cpu_sample(const fs::path& path){
         std::chrono::steady_clock::now()
     };
 }
+
+std::optional<ProcessStatus> parse_process_status(std::istream& input) {
+    ProcessStatus status;
+    std::string line;
+
+    while (std::getline(input, line)) {
+        std::istringstream row(line);
+        std::string key;
+        row >> key;
+
+        if (key == "Name:") {
+            std::getline(row >> std::ws, status.name);
+        } else if (key == "State:") {
+            std::getline(row >> std::ws, status.state);
+        } else if (key == "VmRSS") {
+            long long value;
+            std::string unit;
+
+            if ((row >> value >> unit) &&
+                value >= 0 &&
+                unit == "kB") {
+                status.rss_kb =
+                    static_cast<unsigned long long>(value);
+                status.has_rss = true;
+            }
+        }
+    }
+
+    if (input.bad() || status.name.empty() || status.state.empty()) {
+        return std::nullopt;
+    }
+
+    return status;
+}
+
+std::optional<ProcessStatus> read_process_status(
+    const std::filesystem::path& path) {
+
+    std::ifstream file(path);
+
+    if(!file) {
+        return std::nullopt;
+    }
+
+    return parse_process_status(file);
+}
