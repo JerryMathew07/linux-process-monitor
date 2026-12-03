@@ -50,4 +50,29 @@ if(BUILD_TESTING)
         NAME cpu_sampler
         COMMAND cpu_sampler_tests
     )
+
+    add_executable(proc_reader_tests
+        tests/proc_reader_test.cpp
+        src/proc_reader.cpp
+    )
+
+    target_include_directories(proc_reader_tests PRIVATE include)
+
+    target_compile_features(proc_reader_tests PRIVATE cxx_std_17)
+
+    set_target_properties(proc_reader_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(proc_reader_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME process_status_parser
+        COMMAND proc_reader_tests
+    )
+
 endif()
