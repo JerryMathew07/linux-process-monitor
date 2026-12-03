@@ -78,20 +78,59 @@ std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
 
 void display_processes(const std::vector<ProcessInfo>& processes,
                        SortMode mode,
-                       int refresh_count) {
+                       int refresh_count,
+                       TerminalSize size) {
     std::cout << "\033[H";
 
-    std::cout << std::left
-              << std::setw(10) << "PID"
-              << std::setw(25) << "NAME"
-              << std::setw(10) << "CPU %"
-              << std::setw(14) << "RSS (kB)"
-              << "STATE\033[K\n";
+    // Leave the last column unused to avoid automatic wrapping.
+    const int width = std::max(0, size.columns - 1);
 
+    const auto print_line = [width](std::string text,
+                                    bool newline = true) {
+        // Keep output to printable ASCII for predictable column widths.
+        // This also prevents control characters from affecting the terminal.
+        for (char& c: text) {
+            const auto byte = static_cast<unsigned char>(c);
+
+            if (byte < 32 || byte > 126) {
+                c = '?';
+            }
+        }
+
+        if (text.size() > static_cast<std::size_t>(width)) {
+            text.resize(static_cast<std::size_t>(width));
+        }
+
+        std::cout << text << "\033[K";
+
+        if (newline) {
+            std::cout << '\n';
+        }
+    };
+
+    if(size.rows < 5 || size.columns < 65) {
+        print_line("Resize termincal: minimum 65 columns x 5 rows", false);
+        std::cout << "\033[J";
+        std::cout.flush();
+        return;
+    }
+
+    std::ostringstream header;
+    header << std::left
+           << std::setw(10) << "PID"
+           << std::setw(25) << "NAME"
+           << std::setw(10) << "CPU %"
+           << std::setw(14) << "RSS (kB)"
+           << "STATE";
+
+    print_line(header.str());
+
+    //Reserve space for the header, blank line, footer, and bottom margin.
+    const int max_processes = size.rows - 4;
     int displayed = 0;
 
     for (const ProcessInfo& process : processes) {
-        if (displayed >= 15) {
+        if (displayed >= max_processes) {
             break;
         }
 
@@ -111,23 +150,28 @@ void display_processes(const std::vector<ProcessInfo>& processes,
             cpu_text = formatted.str();
         }
 
-        std::cout << std::left
-                  << std::setw(10) << process.pid
-                  << std::setw(25) << display_name
-                  << std::setw(10) << cpu_text
-                  << std::setw(14)
-                  << (process.has_rss
+        std::ostringstream row;
+
+        row  << std::left
+             << std::setw(10) << process.pid
+             << std::setw(25) << display_name
+             << std::setw(10) << cpu_text
+             << std::setw(14)
+             << (process.has_rss
                           ? std::to_string(process.rss_kb)
                           : "N/A")
-                  << process.state << "\033[K\n";
+             << process.state;
 
+        print_line(row.str());
         ++displayed;
     }
 
-    std::cout << "\033[K\nRefresh #" << refresh_count
-              << " | Interval: 1 second | Sort: "
-              << sort_mode_name(mode)
-              << " | c:CPU m:memory p:PID q:quit\033[K\n";
+    std::ostringstream footer;
+    footer << "Refresh #" << refresh_count
+           << "| Sort: " << sort_mode_name(mode)
+           << " | c/m/p:sort q:quit";
+
+    print_line(footer.str(), false);
 
     std::cout << "\033[J";
     std::cout.flush();
@@ -163,7 +207,7 @@ int main() {
             auto processes = collect_processes(cpu_sampler);
 
             sort_processes(processes, sort_mode);
-            display_processes(processes, sort_mode, ++refresh_count);
+            display_processes(processes, sort_mode, ++refresh_count, terminal.size());
 
             // Handle input until the next sampling deadline.
             while (running && !stop_requested) {
@@ -203,6 +247,11 @@ int main() {
 
                     default:
                         continue;
+                }
+
+                if (running) {
+                    sort_processes(processes, sort_mode);
+                    display_processes(processes, sort_mode, refresh_count, terminal.size());
                 }
             }
         }

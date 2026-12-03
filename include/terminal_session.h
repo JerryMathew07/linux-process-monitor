@@ -3,6 +3,11 @@
 #include <optional>
 #include <termios.h>
 
+struct TerminalSize {
+    int rows = 24;
+    int columns = 80;
+};
+
 class TerminalSession {
 public:
     TerminalSession();
@@ -12,6 +17,8 @@ public:
     TerminalSession& operator=(const TerminalSession&) = delete;
 
     std::optional<char> read_key(int timeout_ms);
+
+    TerminalSize size() const;
 
 private:
     termios original_{};

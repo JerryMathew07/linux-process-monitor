@@ -4,6 +4,7 @@
 #include <poll.h>
 #include <stdexcept>
 #include <unistd.h>
+#include <sys/ioctl.h>
 
 TerminalSession::TerminalSession() {
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
@@ -70,4 +71,19 @@ std::optional<char> TerminalSession::read_key(int timeout_ms) {
     }
 
     throw std::runtime_error("Could not read keyboard input");
+}
+
+TerminalSize TerminalSession::size() const {
+    winsize window{};
+
+    if (ioctl(STDOUT_FILENO, TIOCGWINSZ, &window) ==  -1 ||
+        window.ws_row == 0 ||
+        window.ws_col == 0) {
+        return TerminalSize{};
+    }
+
+    return TerminalSize{
+        static_cast<int>(window.ws_row),
+        static_cast<int>(window.ws_col)
+    };
 }
