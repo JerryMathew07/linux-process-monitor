@@ -1,0 +1,155 @@
+#include "terminal_ui.h"
+
+#include <algorithm>
+#include <iomanip>
+#include <iostream>
+#include <sstream>
+#include <string>
+
+void clamp_scroll_offset(std::size_t& offset,
+                         std::size_t process_count,
+                         TerminalSize size) {
+    if (size.rows < 6 || size.columns < 65) {
+        return;
+    }
+
+    const auto visible_rows =
+        static_cast<std::size_t>(size.rows - 5);
+
+    const std::size_t maximum_offset =
+        process_count > visible_rows
+            ? process_count - visible_rows
+            : 0;
+
+    offset = std::min(offset, maximum_offset);
+}
+
+
+void display_processes(const std::vector<ProcessInfo>& processes,
+                       SortMode mode,
+                       int refresh_count,
+                       TerminalSize size,
+                       std::size_t scroll_offset,
+                       const FilterState& filter) {
+    std::cout << "\033[H";
+
+    // Leave the last column unused to avoid automatic wrapping.
+    const int width = std::max(0, size.columns - 1);
+
+    const auto print_line = [width](std::string text,
+                                    bool newline = true) {
+        // Keep output to printable ASCII for predictable column widths.
+        // This also prevents control characters from affecting the terminal.
+        for (char& c: text) {
+            const auto byte = static_cast<unsigned char>(c);
+
+            if (byte < 32 || byte > 126) {
+                c = '?';
+            }
+        }
+
+        if (text.size() > static_cast<std::size_t>(width)) {
+            text.resize(static_cast<std::size_t>(width));
+        }
+
+        std::cout << text << "\033[K";
+
+        if (newline) {
+            std::cout << '\n';
+        }
+    };
+
+    if(size.rows < 6 || size.columns < 65) {
+        print_line("Resize termincal: minimum 65 columns x 6 rows", false);
+        std::cout << "\033[J";
+        std::cout.flush();
+        return;
+    }
+
+    std::ostringstream header;
+    header << std::left
+           << std::setw(10) << "PID"
+           << std::setw(25) << "NAME"
+           << std::setw(10) << "CPU %"
+           << std::setw(14) << "RSS (kB)"
+           << "STATE";
+
+    print_line(header.str());
+
+    //Reserve space for the header, blank line, footer, and bottom margin.
+    const int max_processes = size.rows - 5;
+    int displayed = 0;
+
+    for (std::size_t index = scroll_offset;
+         index < processes.size() && displayed <max_processes;
+         ++index){
+
+         const ProcessInfo& process = processes[index];
+
+        const std::string display_name =
+            process.name.size() > 24
+                ? process.name.substr(0, 21) + "..."
+                : process.name;
+
+        std::string cpu_text = "N/A";
+
+        if (process.has_cpu) {
+            std::ostringstream formatted;
+            formatted << std::fixed
+                      << std::setprecision(1)
+                      << process.cpu_percent;
+
+            cpu_text = formatted.str();
+        }
+
+        std::ostringstream row;
+
+        row  << std::left
+             << std::setw(10) << process.pid
+             << std::setw(25) << display_name
+             << std::setw(10) << cpu_text
+             << std::setw(14)
+             << (process.has_rss
+                          ? std::to_string(process.rss_kb)
+                          : "N/A")
+             << process.state;
+
+        print_line(row.str());
+        ++displayed;
+    }
+
+    print_line("");
+
+    const std::size_t first_shown =
+        displayed == 0 ? 0 : scroll_offset + 1;
+
+    const std::size_t last_shown =
+        displayed == 0
+            ? 0
+            : scroll_offset + static_cast<std::size_t>(displayed);
+
+    // First footer line: status.
+    std::ostringstream status_line;
+    status_line << "Refresh #" << refresh_count
+                << " | " << first_shown << "-" << last_shown
+                << "/" << processes.size()
+                << " | Sort: " << sort_mode_name(mode)
+                << " | Filter: "
+                << (filter.text.empty() ? "all" : filter.text);
+
+    print_line(status_line.str());
+
+    // Second footer line: commands or filter editing.
+    if (filter.editing) {
+        print_line(
+            "/" + filter.draft + "_ | Enter:apply Esc:cancel",
+            false);
+    } else {
+        print_line(
+            "c/m/p:sort j/k:scroll /:filter x:clear q:quit",
+            false);
+    }
+
+    std::cout << "\033[J";
+    std::cout.flush();
+}
