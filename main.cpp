@@ -3,6 +3,7 @@
 #include "proc_reader.h"
 #include "cpu_sampler.h"
 #include "terminal_session.h"
+#include "process_filter.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -81,7 +82,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
                        SortMode mode,
                        int refresh_count,
                        TerminalSize size,
-                       std::size_t scroll_offset) {
+                       std::size_t scroll_offset,
+                       const std::string& name_filter) {
     std::cout << "\033[H";
 
     // Leave the last column unused to avoid automatic wrapping.
@@ -182,6 +184,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
            << " " << first_shown << "-" << last_shown
            << "/" << processes.size()
            << " " << sort_mode_name(mode)
+           << " | Filter: " << (name_filter.empty() ? "all" : name_filter)
            << " | j/k:scroll  c/m/p:sort q:quit";
 
     print_line(footer.str(), false);
@@ -228,6 +231,7 @@ int main() {
         int refresh_count = 0;
         bool running = true;
         std::size_t scroll_offset = 0;
+        std::string name_filter;
 
         std::cout << "\033[2J\033[H";
 
@@ -236,7 +240,8 @@ int main() {
                 std::chrono::steady_clock::now()
                 + std::chrono::seconds(1);
 
-            auto processes = collect_processes(cpu_sampler);
+            const auto all_processes = collect_processes(cpu_sampler);
+            auto processes = filter_processes(all_processes, name_filter);
 
             sort_processes(processes, sort_mode);
 
@@ -245,7 +250,8 @@ int main() {
             clamp_scroll_offset(scroll_offset, processes.size(), window);
 
             display_processes(
-                processes, sort_mode, ++refresh_count, window, scroll_offset);
+                processes, sort_mode, ++refresh_count,
+                window, scroll_offset, name_filter);
 
             // Handle input until the next sampling deadline.
             while (running && !stop_requested) {
@@ -310,7 +316,8 @@ int main() {
                     clamp_scroll_offset(scroll_offset, processes.size(), window);
 
                     display_processes(
-                        processes, sort_mode, refresh_count, window, scroll_offset);
+                        processes, sort_mode, refresh_count,
+                        window, scroll_offset, name_filter);
                 }
             }
         }
