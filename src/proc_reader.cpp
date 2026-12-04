@@ -73,7 +73,7 @@ std::optional<ProcessStatus> parse_process_status(std::istream& input) {
             std::getline(row >> std::ws, status.name);
         } else if (key == "State:") {
             std::getline(row >> std::ws, status.state);
-        } else if (key == "VmRSS") {
+        } else if (key == "VmRSS:") {
             long long value;
             std::string unit;
 
