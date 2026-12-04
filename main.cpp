@@ -78,12 +78,18 @@ std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
     return processes;
 }
 
+struct FilterState {
+    std::string text;   // Crrently applied filter.
+    std::string draft;  //Text being edited.
+    bool editing = false;
+};
+
 void display_processes(const std::vector<ProcessInfo>& processes,
                        SortMode mode,
                        int refresh_count,
                        TerminalSize size,
                        std::size_t scroll_offset,
-                       const std::string& name_filter) {
+                       const FilterState& filter) {
     std::cout << "\033[H";
 
     // Leave the last column unused to avoid automatic wrapping.
@@ -112,8 +118,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         }
     };
 
-    if(size.rows < 5 || size.columns < 65) {
-        print_line("Resize termincal: minimum 65 columns x 5 rows", false);
+    if(size.rows < 6 || size.columns < 65) {
+        print_line("Resize termincal: minimum 65 columns x 6 rows", false);
         std::cout << "\033[J";
         std::cout.flush();
         return;
@@ -130,7 +136,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     print_line(header.str());
 
     //Reserve space for the header, blank line, footer, and bottom margin.
-    const int max_processes = size.rows - 4;
+    const int max_processes = size.rows - 5;
     int displayed = 0;
 
     for (std::size_t index = scroll_offset;
@@ -171,6 +177,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         ++displayed;
     }
 
+    print_line("");
+
     const std::size_t first_shown =
         displayed == 0 ? 0 : scroll_offset + 1;
 
@@ -179,15 +187,27 @@ void display_processes(const std::vector<ProcessInfo>& processes,
             ? 0
             : scroll_offset + static_cast<std::size_t>(displayed);
 
-    std::ostringstream footer;
-    footer << "#" << refresh_count
-           << " " << first_shown << "-" << last_shown
-           << "/" << processes.size()
-           << " " << sort_mode_name(mode)
-           << " | Filter: " << (name_filter.empty() ? "all" : name_filter)
-           << " | j/k:scroll  c/m/p:sort q:quit";
+    // First footer line: status.
+    std::ostringstream status_line;
+    status_line << "Refresh #" << refresh_count
+                << " | " << first_shown << "-" << last_shown
+                << "/" << processes.size()
+                << " | Sort: " << sort_mode_name(mode)
+                << " | Filter: "
+                << (filter.text.empty() ? "all" : filter.text);
 
-    print_line(footer.str(), false);
+    print_line(status_line.str());
+
+    // Second footer line: commands or filter editing.
+    if (filter.editing) {
+        print_line(
+            "/" + filter.draft + "_ | Enter:apply Esc:cancel",
+            false);
+    } else {
+        print_line(
+            "c/m/p:sort j/k:scroll /:filter x:clear q:quit",
+            false);
+    }
 
     std::cout << "\033[J";
     std::cout.flush();
@@ -204,12 +224,12 @@ namespace {
 void clamp_scroll_offset(std::size_t& offset,
                          std::size_t process_count,
                          TerminalSize size) {
-    if (size.rows < 5 || size.columns < 65) {
+    if (size.rows < 6 || size.columns < 65) {
         return;
     }
 
     const auto visible_rows =
-        static_cast<std::size_t>(size.rows - 4);
+        static_cast<std::size_t>(size.rows - 5);
 
     const std::size_t maximum_offset =
         process_count > visible_rows
@@ -228,10 +248,11 @@ int main() {
         TerminalSession terminal;
 
         SortMode sort_mode = SortMode::Cpu;
+        FilterState filter;
+
         int refresh_count = 0;
         bool running = true;
         std::size_t scroll_offset = 0;
-        std::string name_filter;
 
         std::cout << "\033[2J\033[H";
 
@@ -241,19 +262,31 @@ int main() {
                 + std::chrono::seconds(1);
 
             const auto all_processes = collect_processes(cpu_sampler);
-            auto processes = filter_processes(all_processes, name_filter);
+            std::vector<ProcessInfo> processes;
+            ++refresh_count;
 
-            sort_processes(processes, sort_mode);
+            // Rebuild the visible list from the current complete sample.
+            const auto redraw = [&]() {
+                auto processes = filter_processes(all_processes, filter.text);
 
-            auto window = terminal.size();
+                sort_processes(processes, sort_mode);
 
-            clamp_scroll_offset(scroll_offset, processes.size(), window);
+                auto window = terminal.size();
 
-            display_processes(
-                processes, sort_mode, ++refresh_count,
-                window, scroll_offset, name_filter);
+                clamp_scroll_offset(
+                    scroll_offset, processes.size(), window);
 
-            // Handle input until the next sampling deadline.
+                display_processes(
+                    processes,
+                    sort_mode,
+                    ++refresh_count,
+                    window,
+                    scroll_offset,
+                    filter);
+            };
+
+            redraw();
+
             while (running && !stop_requested) {
                 const auto now = std::chrono::steady_clock::now();
 
@@ -272,52 +305,78 @@ int main() {
                     continue;
                 }
 
-                switch (*key) {
-                    case 'q':
-                        running = false;
-                        break;
-
-                    case 'c':
-                        sort_mode = SortMode::Cpu;
+                if (filter.editing) {
+                    if (*key == '\n' || *key =='\r') {
+                        // Apply the completed edit.
+                        filter.text = filter.draft;
+                        filter.editing = false;
                         scroll_offset = 0;
-                        break;
-
-                    case 'm':
-                        sort_mode = SortMode::Memory;
-                        scroll_offset = 0;
-                        break;
-
-                    case 'p':
-                        sort_mode = SortMode::Pid;
-                        scroll_offset = 0;
-                        break;
-
-                    case 'j':
-                        if (scroll_offset < processes.size()) {
-                            ++scroll_offset;
+                    } else if (*key == '\033') {
+                        // Cancel without changing the applied filter.
+                        filter.draft = filter.text;
+                        filter.editing = false;
+                    } else if (*key == '\177' || *key == '\b') {
+                        if (!filter.draft.empty()) {
+                            filter.draft.pop_back();
                         }
-                        break;
-
-                    case 'k':
-                        if (scroll_offset > 0) {
-                            --scroll_offset;
+                    } else if (*key >= ' ' && *key <= '~') {
+                        if (filter.draft.size() < 32) {
+                            filter.draft.push_back(*key);
                         }
-                        break;
-
-                    default:
+                    } else {
                         continue;
+                    }
+                } else {
+                    switch (*key) {
+                        case '/':
+                            filter.draft = filter.text;
+                            filter.editing = true;
+                            break;
+
+                        case 'x':
+                            filter.text.clear();
+                            filter.draft.clear();
+                            scroll_offset = 0;
+                            break;
+
+                        case 'q':
+                            running = false;
+                            break;
+
+                        case 'c':
+                            sort_mode = SortMode::Cpu;
+                            scroll_offset = 0;
+                            break;
+
+                        case 'm':
+                            sort_mode = SortMode::Memory;
+                            scroll_offset = 0;
+                            break;
+
+                        case 'p':
+                            sort_mode = SortMode::Pid;
+                            scroll_offset = 0;
+                            break;
+
+                        case 'j':
+                            if (scroll_offset < processes.size()) {
+                                ++scroll_offset;
+                            }
+                            break;
+
+                        case 'k':
+                            if (scroll_offset > 0) {
+                                --scroll_offset;
+                            }
+                            break;
+
+                        default:
+                            continue;
+                    }
                 }
 
                 if (running) {
-                    sort_processes(processes, sort_mode);
-
-                    const auto window = terminal.size();
-
-                    clamp_scroll_offset(scroll_offset, processes.size(), window);
-
-                    display_processes(
-                        processes, sort_mode, refresh_count,
-                        window, scroll_offset, name_filter);
+                    redraw();
                 }
             }
         }
