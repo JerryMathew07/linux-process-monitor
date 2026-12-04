@@ -18,6 +18,7 @@
 #include <unistd.h>
 #include <exception>
 #include <csignal>
+#include <cstddef>
 
 namespace fs = std::filesystem;
 
@@ -79,7 +80,8 @@ std::vector<ProcessInfo> collect_processes(CpuSampler& cpu_sampler) {
 void display_processes(const std::vector<ProcessInfo>& processes,
                        SortMode mode,
                        int refresh_count,
-                       TerminalSize size) {
+                       TerminalSize size,
+                       std::size_t scroll_offset) {
     std::cout << "\033[H";
 
     // Leave the last column unused to avoid automatic wrapping.
@@ -129,10 +131,11 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     const int max_processes = size.rows - 4;
     int displayed = 0;
 
-    for (const ProcessInfo& process : processes) {
-        if (displayed >= max_processes) {
-            break;
-        }
+    for (std::size_t index = scroll_offset;
+         index < processes.size() && displayed <max_processes;
+         ++index){
+
+         const ProcessInfo& process = processes[index];
 
         const std::string display_name =
             process.name.size() > 24
@@ -166,10 +169,20 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         ++displayed;
     }
 
+    const std::size_t first_shown =
+        displayed == 0 ? 0 : scroll_offset + 1;
+
+    const std::size_t last_shown =
+        displayed == 0
+            ? 0
+            : scroll_offset + static_cast<std::size_t>(displayed);
+
     std::ostringstream footer;
-    footer << "Refresh #" << refresh_count
-           << "| Sort: " << sort_mode_name(mode)
-           << " | c/m/p:sort q:quit";
+    footer << "#" << refresh_count
+           << " " << first_shown << "-" << last_shown
+           << "/" << processes.size()
+           << " " << sort_mode_name(mode)
+           << " | j/k:scroll  c/m/p:sort q:quit";
 
     print_line(footer.str(), false);
 
@@ -185,6 +198,24 @@ namespace {
     }
 }
 
+void clamp_scroll_offset(std::size_t& offset,
+                         std::size_t process_count,
+                         TerminalSize size) {
+    if (size.rows < 5 || size.columns < 65) {
+        return;
+    }
+
+    const auto visible_rows =
+        static_cast<std::size_t>(size.rows - 4);
+
+    const std::size_t maximum_offset =
+        process_count > visible_rows
+            ? process_count - visible_rows
+            : 0;
+
+    offset = std::min(offset, maximum_offset);
+}
+
 int main() {
     try {
         std::signal(SIGINT, request_stop);
@@ -196,6 +227,7 @@ int main() {
         SortMode sort_mode = SortMode::Cpu;
         int refresh_count = 0;
         bool running = true;
+        std::size_t scroll_offset = 0;
 
         std::cout << "\033[2J\033[H";
 
@@ -207,7 +239,13 @@ int main() {
             auto processes = collect_processes(cpu_sampler);
 
             sort_processes(processes, sort_mode);
-            display_processes(processes, sort_mode, ++refresh_count, terminal.size());
+
+            auto window = terminal.size();
+
+            clamp_scroll_offset(scroll_offset, processes.size(), window);
+
+            display_processes(
+                processes, sort_mode, ++refresh_count, window, scroll_offset);
 
             // Handle input until the next sampling deadline.
             while (running && !stop_requested) {
@@ -235,14 +273,29 @@ int main() {
 
                     case 'c':
                         sort_mode = SortMode::Cpu;
+                        scroll_offset = 0;
                         break;
 
                     case 'm':
                         sort_mode = SortMode::Memory;
+                        scroll_offset = 0;
                         break;
 
                     case 'p':
                         sort_mode = SortMode::Pid;
+                        scroll_offset = 0;
+                        break;
+
+                    case 'j':
+                        if (scroll_offset < processes.size()) {
+                            ++scroll_offset;
+                        }
+                        break;
+
+                    case 'k':
+                        if (scroll_offset > 0) {
+                            --scroll_offset;
+                        }
                         break;
 
                     default:
@@ -251,7 +304,13 @@ int main() {
 
                 if (running) {
                     sort_processes(processes, sort_mode);
-                    display_processes(processes, sort_mode, refresh_count, terminal.size());
+
+                    const auto window = terminal.size();
+
+                    clamp_scroll_offset(scroll_offset, processes.size(), window);
+
+                    display_processes(
+                        processes, sort_mode, refresh_count, window, scroll_offset);
                 }
             }
         }
