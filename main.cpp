@@ -39,8 +39,6 @@ int main() {
         bool running = true;
         std::size_t scroll_offset = 0;
 
-        std::cout << "\033[2J\033[H";
-
         while (running && !stop_requested) {
             const auto next_refresh =
                 std::chrono::steady_clock::now()
@@ -177,6 +175,5 @@ int main() {
         return 1;
     }
 
-    std::cout << '\n';
     return 0;
 }

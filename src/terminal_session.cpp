@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <iostream>
 
 TerminalSession::TerminalSession() {
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
@@ -21,14 +22,24 @@ TerminalSession::TerminalSession() {
     if (tcsetattr(STDIN_FILENO, TCSANOW, &settings) == -1) {
         throw std::runtime_error("Could not configure terminal input");
     }
+
+    // Preserve the shell screen and hide the cursor while monitoring.
+    std::cout << "\033[?1049h\033[?25l" << std::flush;
 }
 
 TerminalSession::~TerminalSession() {
-    // Destructors must not throw while restoring terminal state.
+    // Restore keyboard settings
     while (tcsetattr(STDIN_FILENO, TCSANOW, &original_) == -1) {
         if (errno != EINTR) {
             break;
         }
+    }
+
+    // Cleanup must not throw, even if stream exceptions are enabled.
+    try {
+        std::cout << "\033[?1049l[\033[?25h" << std::flush;
+    } catch (...) {
+        // Terminal restoration is best effort during destruction.
     }
 }
 
