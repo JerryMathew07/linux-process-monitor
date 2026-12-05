@@ -9,12 +9,12 @@
 void clamp_scroll_offset(std::size_t& offset,
                          std::size_t process_count,
                          TerminalSize size) {
-    if (size.rows < 6 || size.columns < 65) {
+    if (size.rows < 7 || size.columns < 65) {
         return;
     }
 
     const auto visible_rows =
-        static_cast<std::size_t>(size.rows - 5);
+        static_cast<std::size_t>(size.rows - 6);
 
     const std::size_t maximum_offset =
         process_count > visible_rows
@@ -30,7 +30,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
                        int refresh_count,
                        TerminalSize size,
                        std::size_t scroll_offset,
-                       const FilterState& filter) {
+                       const FilterState& filter,
+                       const std::optional<MemorySnapshot>& memory) {
     std::cout << "\033[H";
 
     // Leave the last column unused to avoid automatic wrapping.
@@ -59,12 +60,33 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         }
     };
 
-    if(size.rows < 6 || size.columns < 65) {
-        print_line("Resize termincal: minimum 65 columns x 6 rows", false);
+    if(size.rows < 7 || size.columns < 65) {
+        print_line("Resize termincal: minimum 65 columns x 7 rows", false);
         std::cout << "\033[J";
         std::cout.flush();
         return;
     }
+
+    if(memory) {
+        const auto used_kb =
+            memory->total_kb - memory->available_kb;
+
+        const double used_mib = used_kb / 1024.0;
+        const double total_mib = memory->total_kb / 1024.00;
+        const double used_percent =
+            100.0 * used_kb / memory->total_kb;
+
+        std::ostringstream summary;
+        summary << std::fixed << std::setprecision(1)
+                << "Memory: " << used_mib
+                << " / " << total_mib <<" MiB"
+                << " (" << used_percent << "%)";
+
+        print_line(summary.str());
+    } else {
+        print_line("Memory: N/A");
+    }
+
 
     std::ostringstream header;
     header << std::left
@@ -77,7 +99,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     print_line(header.str());
 
     //Reserve space for the header, blank line, footer, and bottom margin.
-    const int max_processes = size.rows - 5;
+    const int max_processes = size.rows - 6;
     int displayed = 0;
 
     for (std::size_t index = scroll_offset;

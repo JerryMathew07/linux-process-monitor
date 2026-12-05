@@ -11,6 +11,7 @@ add_executable(monitor
     src/process_filter.cpp
     src/process_collector.cpp
     src/terminal_ui.cpp
+    src/system_stats.cpp
 )
 
 target_include_directories(monitor PRIVATE include)

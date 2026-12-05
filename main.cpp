@@ -6,6 +6,7 @@
 #include "process_filter.h"
 #include "process_collector.h"
 #include "terminal_ui.h"
+#include "system_stats.h"
 
 #include <iostream>
 #include <vector>
@@ -45,6 +46,7 @@ int main() {
                 + std::chrono::seconds(1);
 
             const auto all_processes = collect_processes(cpu_sampler);
+            const auto memory = read_system_memory();
             std::vector<ProcessInfo> processes;
             ++refresh_count;
 
@@ -65,7 +67,8 @@ int main() {
                     ++refresh_count,
                     window,
                     scroll_offset,
-                    filter);
+                    filter,
+                    memory);
             };
 
             redraw();
