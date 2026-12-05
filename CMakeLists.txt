@@ -103,4 +103,28 @@ if(BUILD_TESTING)
         COMMAND system_stats_tests
     )
 
+    add_executable(system_cpu_tests
+        tests/system_cpu_test.cpp
+        src/system_stats.cpp
+    )
+
+    target_include_directories(system_cpu_tests PRIVATE include)
+
+    target_compile_features(system_cpu_tests PRIVATE cxx_std_17)
+
+    set_target_properties(system_cpu_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(system_cpu_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME system_cpu
+        COMMAND system_cpu_tests
+    )
+
 endif()
