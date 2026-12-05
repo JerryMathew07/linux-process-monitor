@@ -79,4 +79,28 @@ if(BUILD_TESTING)
         COMMAND proc_reader_tests
     )
 
+    add_executable(system_stats_tests
+        tests/system_stats_test.cpp
+        src/system_stats.cpp
+    )
+
+    target_include_directories(system_stats_tests PRIVATE include)
+
+    target_compile_features(system_stats_tests PRIVATE cxx_std_17)
+
+    set_target_properties(system_stats_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(system_stats_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME system_memory_parser
+        COMMAND system_stats_tests
+    )
+
 endif()
