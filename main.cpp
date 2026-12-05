@@ -30,6 +30,7 @@ int main() {
 
         CpuSampler cpu_sampler;
         TerminalSession terminal;
+        SystemCpuSampler system_cpu_sampler;
 
         SortMode sort_mode = SortMode::Cpu;
         FilterState filter;
@@ -47,6 +48,10 @@ int main() {
 
             const auto all_processes = collect_processes(cpu_sampler);
             const auto memory = read_system_memory();
+
+            const auto system_cpu_percent =
+                system_cpu_sampler.observe(read_system_cpu());
+
             std::vector<ProcessInfo> processes;
             ++refresh_count;
 
@@ -68,7 +73,8 @@ int main() {
                     window,
                     scroll_offset,
                     filter,
-                    memory);
+                    memory,
+                    system_cpu_percent);
             };
 
             redraw();

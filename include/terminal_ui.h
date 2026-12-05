@@ -26,4 +26,5 @@ void display_processes(const std::vector<ProcessInfo>& processes,
                        TerminalSize size,
                        std::size_t scroll_offset,
                        const FilterState& filter,
-                       const std::optional<MemorySnapshot>& memory);
+                       const std::optional<MemorySnapshot>& memory,
+                       const std::optional<double>& system_cpu_percent);

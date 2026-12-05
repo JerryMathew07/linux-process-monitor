@@ -31,7 +31,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
                        TerminalSize size,
                        std::size_t scroll_offset,
                        const FilterState& filter,
-                       const std::optional<MemorySnapshot>& memory) {
+                       const std::optional<MemorySnapshot>& memory,
+                       const std::optional<double>& system_cpu_percent) {
     std::cout << "\033[H";
 
     // Leave the last column unused to avoid automatic wrapping.
@@ -67,26 +68,34 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         return;
     }
 
+    std::ostringstream summary;
+    summary << std::fixed << std::setprecision(1);
+
+    summary << "CPU: ";
+
+    if(system_cpu_percent) {
+        summary << *system_cpu_percent << "%";
+    } else {
+        summary << "N/A";
+    }
+
+    summary << " | Mem: ";
+
     if(memory) {
         const auto used_kb =
             memory->total_kb - memory->available_kb;
 
-        const double used_mib = used_kb / 1024.0;
-        const double total_mib = memory->total_kb / 1024.00;
         const double used_percent =
-            100.0 * used_kb / memory->total_kb;
+            100.0 *used_kb / memory->total_kb;
 
-        std::ostringstream summary;
-        summary << std::fixed << std::setprecision(1)
-                << "Memory: " << used_mib
-                << " / " << total_mib <<" MiB"
-                << " (" << used_percent << "%)";
-
-        print_line(summary.str());
+        summary << used_kb / 1024.0
+                << "/" << memory->total_kb / 1024.0
+                << " MiB (" << used_percent << "%)";
     } else {
-        print_line("Memory: N/A");
+        summary << "N/A";
     }
 
+    print_line(summary.str());
 
     std::ostringstream header;
     header << std::left
