@@ -127,4 +127,28 @@ if(BUILD_TESTING)
         COMMAND system_cpu_tests
     )
 
+    add_executable(process_list_tests
+        tests/process_list_test.cpp
+        src/process_sort.cpp
+        src/process_filter.cpp
+    )
+
+    target_include_directories(process_list_tests PRIVATE include)
+
+    target_compile_features(process_list_tests PRIVATE cxx_std_17)
+
+    set_target_properties(process_list_tests PROPERTIES
+        CXX_EXTENSIONS OFF
+    )
+
+    target_compile_options(process_list_tests PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+
+    add_test(
+        NAME process_list
+        COMMAND process_list_tests
+    )
 endif()
