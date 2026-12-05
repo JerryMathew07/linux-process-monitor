@@ -107,7 +107,8 @@ void display_processes(const std::vector<ProcessInfo>& processes,
 
     print_line(header.str());
 
-    //Reserve space for the header, blank line, footer, and bottom margin.
+    // Reserve space for the summary, header, blank line,
+    // two footer lines, and bottom margin.
     const int max_processes = size.rows - 6;
     int displayed = 0;
 

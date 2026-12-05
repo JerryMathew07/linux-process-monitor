@@ -14,7 +14,7 @@ std::optional<CpuSample> read_cpu_sample(const fs::path& path){
         return std::nullopt;
     }
 
-    //Field 2 is a name in parenthesis and may contain spaces.
+    //Field 2 is a name in parentheses and may contain spaces.
     const auto name_end = text.rfind(')');
     if (name_end == std::string::npos) {
         return std::nullopt;

@@ -63,7 +63,7 @@ int main() {
 
         require(!parse(""), "Empty input should be rejected");
 
-        // Invalid RSS should leave memory available.
+        // Invalid RSS should leave memory unavailable.
         for (const char* rss: {"invalid kB", "-10 kB", "100 MB"}) {
             const std::string text =
                 std::string("Name:\tworker\nState:\tS (sleeping)\nVmRSS:\t")
@@ -87,7 +87,7 @@ int main() {
         std::cout<<"All process status parser tests passed\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Test failed:" << error.what() <<'\n';
+        std::cerr << "Test failed: " << error.what() <<'\n';
         return 1;
     }
 }

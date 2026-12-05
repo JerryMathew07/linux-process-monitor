@@ -8,7 +8,7 @@
 
 TerminalSession::TerminalSession() {
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
-        throw std::runtime_error("Could not read termincal settings");
+        throw std::runtime_error("Could not read terminal settings");
     }
 
     termios settings = original_;

@@ -25,7 +25,7 @@ std::optional<double> calculate(const SystemCpuSnapshot& before,
     SystemCpuSampler sampler;
 
     require(!sampler.observe(before),
-            "First sample should not produce percentage");
+            "First sample should not produce a percentage");
 
     return sampler.observe(after);
 }

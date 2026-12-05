@@ -62,7 +62,7 @@ int main() {
             "MemAvailable: 500 kB\n",
 
             // Total must be positive.
-            "MemTotal: 0 kB\nMemavailable: 0 kB\n",
+            "MemTotal: 0 kB\nMemAvailable: 0 kB\n",
 
             // Available cannot exceed total.
             "MemTotal: 1000 kB\nMemAvailable: 1001 kB\n",
