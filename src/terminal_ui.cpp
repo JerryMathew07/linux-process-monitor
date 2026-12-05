@@ -62,7 +62,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     };
 
     if(size.rows < 7 || size.columns < 65) {
-        print_line("Resize termincal: minimum 65 columns x 7 rows", false);
+        print_line("Resize terminal: minimum 65 columns x 7 rows", false);
         std::cout << "\033[J";
         std::cout.flush();
         return;

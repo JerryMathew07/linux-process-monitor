@@ -57,7 +57,7 @@ int main() {
 
             // Rebuild the visible list from the current complete sample.
             const auto redraw = [&]() {
-                auto processes = filter_processes(all_processes, filter.text);
+                processes = filter_processes(all_processes, filter.text);
 
                 sort_processes(processes, sort_mode);
 
@@ -69,7 +69,7 @@ int main() {
                 display_processes(
                     processes,
                     sort_mode,
-                    ++refresh_count,
+                    refresh_count,
                     window,
                     scroll_offset,
                     filter,
