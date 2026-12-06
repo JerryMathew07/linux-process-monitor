@@ -42,9 +42,11 @@ void TerminalSession::activate() {
     active_ = true;
 
     try {
-        std::cout << "\033[?1049h\033]?25l" << std::flush;
+        std::cout << "\033[?1049h"  // Enter alternate screen. 
+                  << "\033[?25l"    // Hide cursor.
+                  << std::flush;
     } catch (...) {
-        // A failed constructor would not run over destructor.
+        // A failed constructor would not run our destructor.
         restore();
         throw;
     }
@@ -62,7 +64,9 @@ void TerminalSession::restore() noexcept {
     }
 
     try {
-        std::cout << "\033[?1049l[\033[?25h" <<std::flush;
+        std::cout << "\033[?1049l"  // Leave alternate screen.
+                  << "\033[?25h"    // Show cursor. 
+                  <<std::flush;
     } catch (...) {
         // Cleanup is best effort and must not throw.
     }
@@ -73,12 +77,12 @@ void TerminalSession::restore() noexcept {
 void TerminalSession::suspend() {
     restore();
 
-    // Stop only afer restoring the shell's terminal state.
+    // Stop only after restoring the shell's terminal state.
     if (std::raise(SIGSTOP) != 0) {
         throw std::runtime_error("Could not suspend the monitor");
     }
 
-    //Execution continues here after the process is resumed.
+    // Execution continues here after the process is resumed.
     // If resumed with "bg", wait until brought to the foreground.
     while(true) {
         const auto foreground = tcgetpgrp(STDIN_FILENO);

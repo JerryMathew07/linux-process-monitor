@@ -90,10 +90,10 @@ int main() {
         require(status.has_value(),
                 "Input without a trailing newline should be accepted");
 
-        //Fields after the process name:
+        // Fields after the process name:
         // 3-13: state and ten fields we skip
-        // 14-15: user and syste, CPU ticls
-        // 16-21: size fields we skip
+        // 14-15: user and system, CPU ticks
+        // 16-21: six fields we skip
         // 22: process start time
 
         const std::string cpu_fields =

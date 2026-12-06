@@ -69,7 +69,7 @@ int main() {
                     break;
                 }
 
-                // Start fresh samples instead of measuring accross the suspension.
+                // Start fresh samples instead of measuring across the suspension.
                 cpu_sampler = CpuSampler{};
                 system_cpu_sampler = SystemCpuSampler{};
             }
