@@ -20,6 +20,12 @@ public:
 
     TerminalSize size() const;
 
+    void suspend();
+ 
 private:
+    void activate();
+    void restore() noexcept;
+
     termios original_{};
+    bool active_ = false;
 };

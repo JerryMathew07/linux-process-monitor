@@ -14,19 +14,38 @@
 #include <exception>
 #include <csignal>
 #include <cstddef>
+#include <signal.h>
+#include <stdexcept>
 
 namespace {
     volatile std::sig_atomic_t stop_requested = 0;
+    volatile std::sig_atomic_t suspend_requested = 0;
 
     void request_stop(int) {
         stop_requested = 1;
+    }
+
+    void request_suspend(int) {
+        suspend_requested = 1;
+    }
+
+    void install_handler(int signal_number, void (*handler)(int)) {
+        struct sigaction action {};
+        action.sa_handler = handler;
+        sigemptyset(&action.sa_mask);
+        action.sa_flags = 0;
+
+        if (sigaction(signal_number, &action, nullptr) == -1) {
+            throw std::runtime_error("Could not install signal handler");
+        }
     }
 }
 
 int main() {
     try {
-        std::signal(SIGINT, request_stop);
-        std::signal(SIGTERM, request_stop);
+        install_handler(SIGINT, request_stop);
+        install_handler(SIGTERM, request_stop);
+        install_handler(SIGTSTP, request_suspend);
 
         CpuSampler cpu_sampler;
         TerminalSession terminal;
@@ -40,6 +59,21 @@ int main() {
         std::size_t scroll_offset = 0;
 
         while (running && !stop_requested) {
+
+            if (suspend_requested) {
+                suspend_requested = 0;
+
+                terminal.suspend();
+
+                if (stop_requested) {
+                    break;
+                }
+
+                // Start fresh samples instead of measuring accross the suspension.
+                cpu_sampler = CpuSampler{};
+                system_cpu_sampler = SystemCpuSampler{};
+            }
+
             const auto next_refresh =
                 std::chrono::steady_clock::now()
                 + std::chrono::seconds(1);
@@ -77,7 +111,7 @@ int main() {
 
             redraw();
 
-            while (running && !stop_requested) {
+            while (running && !stop_requested && !suspend_requested) {
                 const auto now = std::chrono::steady_clock::now();
 
                 if (now >= next_refresh) {
@@ -91,7 +125,7 @@ int main() {
                 const auto key =
                     terminal.read_key(static_cast<int>(remaining.count()));
 
-                if (!key || stop_requested) {
+                if (!key || stop_requested || suspend_requested) {
                     continue;
                 }
 

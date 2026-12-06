@@ -6,41 +6,103 @@
 #include <unistd.h>
 #include <sys/ioctl.h>
 #include <iostream>
+#include <csignal>
 
 TerminalSession::TerminalSession() {
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
         throw std::runtime_error("Could not read terminal settings");
     }
 
+    activate();
+
+}
+
+TerminalSession::~TerminalSession() {
+    restore();
+}
+
+void TerminalSession::activate() {
+    if (active_) {
+        return;
+    }
+
     termios settings = original_;
 
-    // Receive individual characters and don't echo them.
     settings.c_lflag &= ~(ICANON | ECHO);
     settings.c_cc[VMIN] = 1;
     settings.c_cc[VTIME] = 0;
 
-    if (tcsetattr(STDIN_FILENO, TCSANOW, &settings) == -1) {
-        throw std::runtime_error("Could not configure terminal input");
+    while (tcsetattr(STDIN_FILENO, TCSANOW, &settings) == -1) {
+        if (errno != EINTR) {
+            throw std::runtime_error(
+                "Could not configure terminal input");
+        }
     }
 
-    // Preserve the shell screen and hide the cursor while monitoring.
-    std::cout << "\033[?1049h\033[?25l" << std::flush;
+    active_ = true;
+
+    try {
+        std::cout << "\033[?1049h\033]?25l" << std::flush;
+    } catch (...) {
+        // A failed constructor would not run over destructor.
+        restore();
+        throw;
+    }
 }
 
-TerminalSession::~TerminalSession() {
-    // Restore keyboard settings
+void TerminalSession::restore() noexcept {
+    if (!active_) {
+        return;
+    }
+
     while (tcsetattr(STDIN_FILENO, TCSANOW, &original_) == -1) {
-        if (errno != EINTR) {
+        if(errno != EINTR) {
             break;
         }
     }
 
-    // Cleanup must not throw, even if stream exceptions are enabled.
     try {
-        std::cout << "\033[?1049l\033[?25h" << std::flush;
+        std::cout << "\033[?1049l[\033[?25h" <<std::flush;
     } catch (...) {
-        // Terminal restoration is best effort during destruction.
+        // Cleanup is best effort and must not throw.
     }
+
+    active_ = false;
+}
+
+void TerminalSession::suspend() {
+    restore();
+
+    // Stop only afer restoring the shell's terminal state.
+    if (std::raise(SIGSTOP) != 0) {
+        throw std::runtime_error("Could not suspend the monitor");
+    }
+
+    //Execution continues here after the process is resumed.
+    // If resumed with "bg", wait until brought to the foreground.
+    while(true) {
+        const auto foreground = tcgetpgrp(STDIN_FILENO);
+
+        if (foreground == -1) {
+            if (errno == EINTR) {
+                continue;
+            }
+
+            throw std::runtime_error(
+                "Could not check terminal foreground process group");
+        }
+
+        if (foreground == getpgrp()) {
+            break;
+        }
+
+        if (std::raise(SIGTTIN) != 0) {
+            throw std::runtime_error(
+                "Could not wait for foreground terminal access");
+        }
+    }
+
+    activate();
 }
 
 std::optional<char> TerminalSession::read_key(int timeout_ms) {
