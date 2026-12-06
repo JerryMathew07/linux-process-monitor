@@ -6,6 +6,10 @@ A single-threaded terminal process monitor written in C++17.
 It reads Linux `/proc` files to display process information,
 CPU usage, and memory usage without external monitoring libraries.
 
+## Screenshot
+
+![Linux Process Monitor showing CPU usage, resident memory, and process states](docs/monitor.png)
+
 ## Features
 
 - Process listing with PID, name, state, CPU usage, and resident memory.
