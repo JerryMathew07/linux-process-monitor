@@ -6,11 +6,10 @@
 
 namespace fs = std::filesystem;
 
-std::optional<CpuSample> read_cpu_sample(const fs::path& path){
-    std::ifstream file(path);
+std::optional<CpuSample> parse_cpu_sample(std::istream& input) {
     std::string text;
 
-    if(!std::getline(file, text, '\0')) {
+    if(!std::getline(input, text, '\0') || input.bad()) {
         return std::nullopt;
     }
 
@@ -58,6 +57,16 @@ std::optional<CpuSample> read_cpu_sample(const fs::path& path){
         start_ticks,
         std::chrono::steady_clock::now()
     };
+}
+
+std::optional<CpuSample> read_cpu_sample(const fs::path& path) {
+    std::ifstream file(path);
+
+    if(!file) {
+        return std::nullopt;
+    }
+
+    return parse_cpu_sample(file);
 }
 
 std::optional<ProcessStatus> parse_process_status(std::istream& input) {

@@ -6,11 +6,17 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <ios>
 
 void require(bool condition, const std::string& message) {
     if(!condition) {
         throw std::runtime_error(message);
     }
+}
+
+std::optional<CpuSample> parse_cpu(const std::string& text) {
+    std::istringstream input(text);
+    return parse_cpu_sample(input);
 }
 
 std::optional<ProcessStatus> parse(const std::string& text) {
@@ -84,7 +90,81 @@ int main() {
         require(status.has_value(),
                 "Input without a trailing newline should be accepted");
 
-        std::cout<<"All process status parser tests passed\n";
+        //Fields after the process name:
+        // 3-13: state and ten fields we skip
+        // 14-15: user and syste, CPU ticls
+        // 16-21: size fields we skip
+        // 22: process start time
+
+        const std::string cpu_fields =
+            " S 0 0 0 0 0 0 0 0 0 0 "
+            "120 30 "
+            "0 0 0 0 0 0 "
+            "500";
+
+        auto sample = parse_cpu("42 (worker)" + cpu_fields);
+
+        require(sample.has_value(), "Valid CPU sample was rejected");
+        require(sample->ticks == 150,
+                "CPU ticks should equal user plus system ticks");
+        require(sample->start_ticks == 500,
+                "Incorrect process start time");
+
+        // Spaces, parentheses, and newlines belong to the name.
+        const char* names[] = {
+            "my worker",
+            "worker (child)",
+            "worker)name",
+            "worker\nname"
+        };
+
+        for (const char* name : names) {
+            sample = parse_cpu(
+                std::string("42 (") + name + ")" + cpu_fields);
+
+            require(sample.has_value(),
+                    "Unusual process name should be accepted");
+
+            require(sample->ticks == 150 &&
+                        sample->start_ticks == 500,
+                    "Process name should not shift the CPU fields");
+        }
+
+        // Later fields must not affect the values we extract.
+        sample = parse_cpu(
+            "42 (worker)" + cpu_fields + " 999 888\n");
+
+        require(sample.has_value() &&
+                    sample->ticks == 150 &&
+                    sample->start_ticks == 500,
+                "Fields after start time should be ignored");
+
+        const char* invalid_cpu_inputs[] = {
+            "",
+            "42 (worker",             // Missing closing parenthesis.
+            "42 (worker) S 0 0",      // Missing required fields.
+
+            // Field 14 is not numeric.
+            "42 (worker) S 0 0 0 0 0 0 0 0 0 0 "
+            "invalid 30 0 0 0 0 0 0 500",
+
+            // Field 22 is missing.
+            "42 (worker) S 0 0 0 0 0 0 0 0 0 0 "
+            "120 30 0 0 0 0 0 0"
+        };
+
+        for (const char* text : invalid_cpu_inputs) {
+            require(!parse_cpu(text),
+                    "Malformed CPU sample should be rejected");
+        }
+
+        std::istringstream broken_cpu_input;
+        broken_cpu_input.setstate(std::ios::badbit);
+
+        require(!parse_cpu_sample(broken_cpu_input),
+                "Failed CPU input stream should be rejected");
+
+        std::cout<<"All process reader tests passed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Test failed: " << error.what() <<'\n';

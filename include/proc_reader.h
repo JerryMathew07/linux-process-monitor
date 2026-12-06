@@ -24,6 +24,8 @@ struct CpuSample {
     std::chrono::steady_clock::time_point sampled_at;
 };
 
+std::optional<CpuSample> parse_cpu_sample(std::istream& input);
+
 std::optional<CpuSample> read_cpu_sample(
     const std::filesystem::path& path);
 

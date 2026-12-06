@@ -37,7 +37,7 @@ TerminalSession::~TerminalSession() {
 
     // Cleanup must not throw, even if stream exceptions are enabled.
     try {
-        std::cout << "\033[?1049l[\033[?25h" << std::flush;
+        std::cout << "\033[?1049l\033[?25h" << std::flush;
     } catch (...) {
         // Terminal restoration is best effort during destruction.
     }
