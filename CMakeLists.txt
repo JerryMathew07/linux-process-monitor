@@ -106,6 +106,7 @@ if(BUILD_TESTING)
     add_executable(system_cpu_tests
         tests/system_cpu_test.cpp
         src/system_stats.cpp
+        src/cpu_sampler.cpp
     )
 
     target_include_directories(system_cpu_tests PRIVATE include)

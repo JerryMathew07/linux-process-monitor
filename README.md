@@ -129,8 +129,8 @@ renders it, and waits for keyboard input until the next refresh deadline.
 |---|---|
 | `proc_reader` | Read and parse per-process status and CPU data |
 | `process_collector` | Enumerate processes and assemble records |
-| `cpu_sampler` | Calculate per-process CPU usage between samples |
-| `system_stats` | Read system memory and sample aggregate CPU usage |
+| `cpu_sampler` | Calculate per-process and system CPU usage between samples |
+| `system_stats` | Read and parse system memory and aggregate CPU counters |
 | `process_sort` | Order process records |
 | `process_filter` | Match process names |
 | `terminal_session` | Manage keyboard settings, screen state, and suspension |

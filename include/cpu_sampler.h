@@ -1,6 +1,7 @@
 #pragma once
 
 #include "proc_reader.h"
+#include "system_stats.h"
 
 #include <optional>
 #include <unordered_map>
@@ -18,4 +19,13 @@ private:
 
     std::unordered_map<int, CpuSample> previous_samples_;
     std::unordered_map<int, CpuSample> current_samples_;
+};
+
+class SystemCpuSampler {
+public:
+    std::optional<double> observe(
+        const std::optional<SystemCpuSnapshot>& current);
+
+private:
+    std::optional<SystemCpuSnapshot> previous_;
 };

@@ -21,12 +21,3 @@ struct SystemCpuSnapshot {
 std::optional<SystemCpuSnapshot> parse_system_cpu(std::istream& input);
 
 std::optional<SystemCpuSnapshot> read_system_cpu();
-
-class SystemCpuSampler {
-public:
-    std::optional<double> observe(
-        const std::optional<SystemCpuSnapshot>& current);
-
-private:
-    std::optional<SystemCpuSnapshot> previous_;
-};

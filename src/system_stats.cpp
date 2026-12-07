@@ -4,7 +4,6 @@
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <cstddef>
 
 std::optional<MemorySnapshot> parse_system_memory(std::istream& input) {
     MemorySnapshot memory;
@@ -95,46 +94,4 @@ std::optional<SystemCpuSnapshot> read_system_cpu() {
     }
 
     return parse_system_cpu(file);
-}
-
-std::optional<double> SystemCpuSampler::observe(
-    const std::optional<SystemCpuSnapshot>& current) {
-
-    if(!current) {
-        previous_.reset();
-        return std::nullopt;
-    }
-
-    const auto old = previous_;
-    previous_ = current;
-
-    if (!old) {
-        return std::nullopt;
-    }
-
-    double total_delta = 0.0;
-    double busy_delta = 0.0;
-
-    for (std::size_t index = 0; index < current->ticks.size(); ++index) {
-        if (current->ticks[index] < old->ticks[index]) {
-            return std::nullopt;
-        }
-
-        const double delta =
-            static_cast<double>(
-                current->ticks[index] - old->ticks[index]);
-
-        total_delta += delta;
-
-        // Exclude idle, I/O wait, and time stolen by the hypervisor.
-        if (index != 3 && index != 4 && index != 7) {
-            busy_delta +=delta;
-        }
-    }
-
-    if(total_delta <= 0.0) {
-        return std::nullopt;
-    }
-
-    return busy_delta / total_delta * 100.0;
 }

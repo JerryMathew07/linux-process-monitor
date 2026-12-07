@@ -1,3 +1,4 @@
+#include "cpu_sampler.h"
 #include "system_stats.h"
 
 #include <array>
