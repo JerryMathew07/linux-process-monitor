@@ -1,11 +1,10 @@
 #include "system_stats.h"
+#include "unsigned_parser.h"
 
 #include <fstream>
 #include <sstream>
 #include <string>
-#include <charconv>
 #include <cstddef>
-#include <system_error>
 
 std::optional<MemorySnapshot> parse_system_memory(std::istream& input) {
     MemorySnapshot memory;
@@ -77,18 +76,7 @@ std::optional<SystemCpuSnapshot> parse_system_cpu(std::istream& input) {
         SystemCpuSnapshot snapshot;
 
         for (auto& ticks : snapshot.ticks) {
-            std::string token;
-
-            if(!(row >> token)) {
-                return std::nullopt;
-            }
-
-            const char* begin = token.data();
-            const char* end = begin + token.size();
-
-            const auto result = std::from_chars(begin, end, ticks);
-
-            if (result.ec != std::errc{} || result.ptr != end) {
+            if (!read_unsigned(row, ticks)) {
                 return std::nullopt;
             }
         }

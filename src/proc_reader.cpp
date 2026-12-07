@@ -1,8 +1,10 @@
 #include "proc_reader.h"
+#include "unsigned_parser.h"
 
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <limits>
 
 namespace fs = std::filesystem;
 
@@ -34,7 +36,8 @@ std::optional<CpuSample> parse_cpu_sample(std::istream& input) {
     unsigned long long stime;
 
     // Fields 14 and 15.
-    if (!(fields >> utime >> stime)) {
+    if (!read_unsigned(fields, utime) ||
+        !read_unsigned(fields, stime)) {
         return std::nullopt;
     }
 
@@ -48,7 +51,14 @@ std::optional<CpuSample> parse_cpu_sample(std::istream& input) {
     unsigned long long start_ticks;
 
     //Field 22.
-    if (!(fields >> start_ticks)) {
+   if (!read_unsigned(fields, start_ticks)) {
+        return std::nullopt;
+    }
+
+    const auto maximum =
+        std::numeric_limits<unsigned long long>::max();
+
+    if (utime > maximum - stime) {
         return std::nullopt;
     }
 

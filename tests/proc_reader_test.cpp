@@ -7,6 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <ios>
+#include <limits>
 
 void require(bool condition, const std::string& message) {
     if(!condition) {
@@ -163,6 +164,68 @@ int main() {
 
         require(!parse_cpu_sample(broken_cpu_input),
                 "Failed CPU input stream should be rejected");
+
+        //Construct a stat record with configurable CPU fields.
+        const auto make_cpu_record = [](
+            const std::string& user,
+            const std::string& system,
+            const std::string& start) {
+
+            return std::string("42 (worker) S 0 0 0 0 0 0 0 0 0 0 ")
+                + user + " " + system
+                + " 0 0 0 0 0 0 " + start;
+        };
+
+        const auto maximum =
+            std::numeric_limits<unsigned long long>::max();
+
+        const std::string maximum_text = std::to_string(maximum);
+
+        const std::string invalid_counters[] = {
+            "-1",                 // Negative value.
+            "+1",                 // Explicit sign is not accepted.
+            "123x",               // Trailing nonnumeric characters.
+            maximum_text + "0"    // Larger than the type can represent.
+        };
+
+        for (const std::string& token : invalid_counters) {
+            require(
+                !parse_cpu(make_cpu_record(token, "0", "500")),
+                "Invalid user CPU counter was accepted: " + token);
+
+            require(
+                !parse_cpu(make_cpu_record("0", token, "500")),
+                "Invalid system CPU counter was accepted: " + token);
+
+            require(
+                !parse_cpu(make_cpu_record("0", "0", token)),
+                "Invalid process start time was accepted: " + token);
+        }
+
+        // Individually valid counters must not overflow when added.
+        require(
+            !parse_cpu(make_cpu_record(maximum_text, "1", "500")),
+            "Overflowing CPU counter sum was accepted");
+
+        // The maximum representable value itself is valid.
+        const auto boundary =
+            parse_cpu(make_cpu_record(maximum_text, "0", maximum_text));
+
+        require(
+            boundary.has_value() &&
+                boundary->ticks == maximum &&
+                boundary->start_ticks == maximum,
+            "Valid maximum counter values were rejected");
+
+        // Zero remains valid.
+        const auto zero =
+            parse_cpu(make_cpu_record("0", "0", "0"));
+
+        require(
+            zero.has_value() &&
+                zero->ticks == 0 &&
+                zero->start_ticks == 0,
+            "Valid zero counter values were rejected");
 
         std::cout<<"All process reader tests passed\n";
         return 0;
