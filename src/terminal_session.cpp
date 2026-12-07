@@ -9,6 +9,10 @@
 #include <csignal>
 
 TerminalSession::TerminalSession() {
+    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+       throw std::runtime_error("An interactive terminal is required");
+    }
+
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
         throw std::runtime_error("Could not read terminal settings");
     }
