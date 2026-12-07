@@ -27,7 +27,7 @@ CPU usage, and memory usage without external monitoring libraries.
 
 - Linux with `/proc` mounted.
 - A C++17 compiler and standard library with filesystem support.
-- CMake 3.16 or newer.
+- CMake 3.20 or newer.
 - A build tool such as Make.
 - An interactive terminal supporting xterm-style escape sequences.
 - At least 65 columns and 7 rows; a wider terminal shows more detail.

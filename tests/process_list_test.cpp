@@ -91,7 +91,7 @@ int main() {
             {},
             "Filtering empty input should produce an empty list");
 
-        std::cout << "All process list tests passes\n";
+        std::cout << "All process list tests passed\n";
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "Test failed: " << error.what() <<'\n';
