@@ -5,7 +5,7 @@ project(linux_process_monitor LANGUAGES CXX)
 add_executable(monitor
     main.cpp
     src/process_sort.cpp
-    src/proc_reader.cpp
+    src/process_reader.cpp
     src/cpu_sampler.cpp
     src/terminal_session.cpp
     src/process_filter.cpp
@@ -55,28 +55,28 @@ if(BUILD_TESTING)
         COMMAND cpu_sampler_tests
     )
 
-    add_executable(proc_reader_tests
-        tests/proc_reader_test.cpp
-        src/proc_reader.cpp
+    add_executable(process_reader_tests
+        tests/process_reader_test.cpp
+        src/process_reader.cpp
     )
 
-    target_include_directories(proc_reader_tests PRIVATE include)
+    target_include_directories(process_reader_tests PRIVATE include)
 
-    target_compile_features(proc_reader_tests PRIVATE cxx_std_17)
+    target_compile_features(process_reader_tests PRIVATE cxx_std_17)
 
-    set_target_properties(proc_reader_tests PROPERTIES
+    set_target_properties(process_reader_tests PROPERTIES
         CXX_EXTENSIONS OFF
     )
 
-    target_compile_options(proc_reader_tests PRIVATE
+    target_compile_options(process_reader_tests PRIVATE
         -Wall
         -Wextra
         -Wpedantic
     )
 
     add_test(
-        NAME process_status_parser
-        COMMAND proc_reader_tests
+        NAME process_reader
+        COMMAND process_reader_tests
     )
 
     add_executable(system_stats_tests

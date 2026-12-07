@@ -127,7 +127,7 @@ renders it, and waits for keyboard input until the next refresh deadline.
 
 | Component | Responsibility |
 |---|---|
-| `proc_reader` | Read and parse per-process status and CPU data |
+| `process_reader` | Read and parse per-process status and CPU data |
 | `process_collector` | Enumerate processes and assemble records |
 | `cpu_sampler` | Calculate per-process and system CPU usage between samples |
 | `system_stats` | Read and parse system memory and aggregate CPU counters |

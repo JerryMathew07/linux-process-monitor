@@ -1,6 +1,6 @@
 #include "process_info.h"
 #include "process_sort.h"
-#include "proc_reader.h"
+#include "process_reader.h"
 #include "cpu_sampler.h"
 #include "terminal_session.h"
 #include "process_filter.h"

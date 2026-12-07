@@ -1,5 +1,5 @@
 #include "process_collector.h"
-#include "proc_reader.h"
+#include "process_reader.h"
 
 #include <algorithm>
 #include <filesystem>
