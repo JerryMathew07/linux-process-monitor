@@ -87,13 +87,15 @@ int main() {
             std::vector<ProcessInfo> processes;
             ++refresh_count;
 
-            // Rebuild the visible list from the current complete sample.
-            const auto redraw = [&]() {
+            // Filter and sort the current sample.
+            const auto rebuild_visible_processes = [&]() {
                 processes = filter_processes(all_processes, filter.text);
-
                 sort_processes(processes, sort_mode);
+            };
 
-                auto window = terminal.size();
+            // Render the existing visible list.
+            const auto redraw = [&]() {
+                const auto window = terminal.size();
 
                 clamp_scroll_offset(
                     scroll_offset, processes.size(), window);
@@ -109,6 +111,8 @@ int main() {
                     system_cpu_percent);
             };
 
+            // Every new sample needs an intial rebuild and render.
+            rebuild_visible_processes();
             redraw();
 
             while (running && !stop_requested && !suspend_requested) {
@@ -129,12 +133,15 @@ int main() {
                     continue;
                 }
 
+                bool needs_rebuild = false;
+
                 if (filter.editing) {
                     if (*key == '\n' || *key =='\r') {
                         // Apply the completed edit.
                         filter.text = filter.draft;
                         filter.editing = false;
                         scroll_offset = 0;
+                        needs_rebuild = true;
                     } else if (*key == '\033') {
                         // Cancel without changing the applied filter.
                         filter.draft = filter.text;
@@ -161,6 +168,7 @@ int main() {
                             filter.text.clear();
                             filter.draft.clear();
                             scroll_offset = 0;
+                            needs_rebuild = true;
                             break;
 
                         case 'q':
@@ -170,16 +178,19 @@ int main() {
                         case 'c':
                             sort_mode = SortMode::Cpu;
                             scroll_offset = 0;
+                            needs_rebuild = true;
                             break;
 
                         case 'm':
                             sort_mode = SortMode::Memory;
                             scroll_offset = 0;
+                            needs_rebuild = true;
                             break;
 
                         case 'p':
                             sort_mode = SortMode::Pid;
                             scroll_offset = 0;
+                            needs_rebuild = true;
                             break;
 
                         case 'j':
@@ -200,6 +211,10 @@ int main() {
                 }
 
                 if (running) {
+                    if (needs_rebuild) {
+                        rebuild_visible_processes();
+                    }
+
                     redraw();
                 }
             }
