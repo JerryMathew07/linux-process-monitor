@@ -9,8 +9,8 @@
 #include <csignal>
 
 TerminalSession::TerminalSession() {
-    if(!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
-       throw std::runtime_error("An interactive terminal is required");
+    if (!isatty(STDIN_FILENO) || !isatty(STDOUT_FILENO)) {
+        throw std::runtime_error("An interactive terminal is required");
     }
 
     if (tcgetattr(STDIN_FILENO, &original_) == -1) {
@@ -46,7 +46,7 @@ void TerminalSession::activate() {
     active_ = true;
 
     try {
-        std::cout << "\033[?1049h"  // Enter alternate screen. 
+        std::cout << "\033[?1049h"  // Enter alternate screen.
                   << "\033[?25l"    // Hide cursor.
                   << std::flush;
     } catch (...) {
@@ -69,8 +69,8 @@ void TerminalSession::restore() noexcept {
 
     try {
         std::cout << "\033[?1049l"  // Leave alternate screen.
-                  << "\033[?25h"    // Show cursor. 
-                  <<std::flush;
+                  << "\033[?25h"    // Show cursor.
+                  << std::flush;
     } catch (...) {
         // Cleanup is best effort and must not throw.
     }
@@ -88,7 +88,7 @@ void TerminalSession::suspend() {
 
     // Execution continues here after the process is resumed.
     // If resumed with "bg", wait until brought to the foreground.
-    while(true) {
+    while (true) {
         const auto foreground = tcgetpgrp(STDIN_FILENO);
 
         if (foreground == -1) {
@@ -136,7 +136,7 @@ std::optional<char> TerminalSession::read_key(int timeout_ms) {
         throw std::runtime_error("Terminal input disconnected");
     }
 
-    if(!(input.revents & POLLIN)) {
+    if (!(input.revents & POLLIN)) {
         return std::nullopt;
     }
 

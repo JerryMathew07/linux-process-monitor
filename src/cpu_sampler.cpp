@@ -20,7 +20,7 @@ std::optional<double> CpuSampler::observe(
 
     const auto previous = previous_samples_.find(pid);
 
-    if(previous == previous_samples_.end()) {
+    if (previous == previous_samples_.end()) {
         return std::nullopt;
     }
 
@@ -36,7 +36,7 @@ std::optional<double> CpuSampler::observe(
             sample.sampled_at - old.sampled_at
         ).count();
 
-    if (elapsed <=0.0) {
+    if (elapsed <= 0.0) {
         return std::nullopt;
     }
 
@@ -83,7 +83,7 @@ std::optional<double> SystemCpuSampler::observe(
 
         // Exclude idle, I/O wait, and time stolen by the hypervisor.
         if (index != 3 && index != 4 && index != 7) {
-            busy_delta +=delta;
+            busy_delta += delta;
         }
     }
 

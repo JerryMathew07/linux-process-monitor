@@ -26,7 +26,7 @@ std::optional<CpuSample> parse_cpu_sample(std::istream& input) {
     std::string ignored;
 
     // Skip fields 3 through 13.
-    for (int field = 3; field <=13; ++field) {
+    for (int field = 3; field <= 13; ++field) {
         if(!(fields >> ignored)) {
             return std::nullopt;
         }
@@ -50,8 +50,8 @@ std::optional<CpuSample> parse_cpu_sample(std::istream& input) {
 
     unsigned long long start_ticks;
 
-    //Field 22.
-   if (!read_unsigned(fields, start_ticks)) {
+    // Field 22.
+    if (!read_unsigned(fields, start_ticks)) {
         return std::nullopt;
     }
 

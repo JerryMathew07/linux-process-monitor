@@ -111,7 +111,7 @@ int main() {
                     system_cpu_percent);
             };
 
-            // Every new sample needs an intial rebuild and render.
+            // Every new sample needs an initial rebuild and render.
             rebuild_visible_processes();
             redraw();
 
@@ -136,7 +136,7 @@ int main() {
                 bool needs_rebuild = false;
 
                 if (filter.editing) {
-                    if (*key == '\n' || *key =='\r') {
+                    if (*key == '\n' || *key == '\r') {
                         // Apply the completed edit.
                         filter.text = filter.draft;
                         filter.editing = false;

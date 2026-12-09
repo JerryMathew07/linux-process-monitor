@@ -94,7 +94,7 @@ int main() {
         std::cout << "All process list tests passed\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Test failed: " << error.what() <<'\n';
+        std::cerr << "Test failed: " << error.what() << '\n';
         return 1;
     }
 }

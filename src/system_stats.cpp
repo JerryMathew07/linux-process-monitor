@@ -68,7 +68,7 @@ std::optional<SystemCpuSnapshot> parse_system_cpu(std::istream& input) {
         std::string label;
         row >> label;
 
-        if(label != "cpu") {
+        if (label != "cpu") {
             continue;
         }
 
@@ -89,7 +89,7 @@ std::optional<SystemCpuSnapshot> parse_system_cpu(std::istream& input) {
 std::optional<SystemCpuSnapshot> read_system_cpu() {
     std::ifstream file("/proc/stat");
 
-    if(!file) {
+    if (!file) {
         return std::nullopt;
     }
 

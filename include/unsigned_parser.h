@@ -11,7 +11,7 @@ inline bool read_unsigned(
 
     std::string token;
 
-    if(!(input >> token)) {
+    if (!(input >> token)) {
         return false;
     }
 

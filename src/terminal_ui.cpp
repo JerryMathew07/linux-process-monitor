@@ -61,7 +61,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
         }
     };
 
-    if(size.rows < 7 || size.columns < 65) {
+    if (size.rows < 7 || size.columns < 65) {
         print_line("Resize terminal: minimum 65 columns x 7 rows", false);
         std::cout << "\033[J";
         std::cout.flush();
@@ -73,7 +73,7 @@ void display_processes(const std::vector<ProcessInfo>& processes,
 
     summary << "CPU: ";
 
-    if(system_cpu_percent) {
+    if (system_cpu_percent) {
         summary << *system_cpu_percent << "%";
     } else {
         summary << "N/A";
@@ -81,12 +81,12 @@ void display_processes(const std::vector<ProcessInfo>& processes,
 
     summary << " | Mem: ";
 
-    if(memory) {
+    if (memory) {
         const auto used_kb =
             memory->total_kb - memory->available_kb;
 
         const double used_percent =
-            100.0 *used_kb / memory->total_kb;
+            100.0 * used_kb / memory->total_kb;
 
         summary << used_kb / 1024.0
                 << "/" << memory->total_kb / 1024.0
@@ -113,10 +113,10 @@ void display_processes(const std::vector<ProcessInfo>& processes,
     int displayed = 0;
 
     for (std::size_t index = scroll_offset;
-         index < processes.size() && displayed <max_processes;
-         ++index){
+         index < processes.size() && displayed < max_processes;
+         ++index) {
 
-         const ProcessInfo& process = processes[index];
+        const ProcessInfo& process = processes[index];
 
         const std::string display_name =
             process.name.size() > 24
@@ -136,15 +136,15 @@ void display_processes(const std::vector<ProcessInfo>& processes,
 
         std::ostringstream row;
 
-        row  << std::left
-             << std::setw(10) << process.pid
-             << std::setw(25) << display_name
-             << std::setw(10) << cpu_text
-             << std::setw(14)
-             << (process.has_rss
-                          ? std::to_string(process.rss_kb)
-                          : "N/A")
-             << process.state;
+        row << std::left
+            << std::setw(10) << process.pid
+            << std::setw(25) << display_name
+            << std::setw(10) << cpu_text
+            << std::setw(14)
+            << (process.has_rss
+                         ? std::to_string(process.rss_kb)
+                         : "N/A")
+            << process.state;
 
         print_line(row.str());
         ++displayed;

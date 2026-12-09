@@ -11,7 +11,7 @@
 #include <string>
 
 void require(bool condition, const std::string& message) {
-    if(!condition) {
+    if (!condition) {
         throw std::runtime_error(message);
     }
 }
@@ -70,13 +70,13 @@ int main() {
                         + input);
         }
 
-        //Counter order:
+        // Counter order:
         // user, nice, system, idle, iowait, irq, softirq, steal
         const SystemCpuSnapshot baseline{{
             100, 10, 50, 1000, 20, 5, 5, 10
         }};
 
-        //Busy increases by 50; idle increases by 50.
+        // Busy increases by 50; idle increases by 50.
         auto mixed = baseline;
         mixed.ticks[0] += 40;
         mixed.ticks[2] += 10;
@@ -135,7 +135,7 @@ int main() {
         std::cout << "All system CPU tests passed\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Test failed: " << error.what() <<'\n';
+        std::cerr << "Test failed: " << error.what() << '\n';
         return 1;
     }
 }

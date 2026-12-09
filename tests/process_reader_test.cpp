@@ -10,7 +10,7 @@
 #include <limits>
 
 void require(bool condition, const std::string& message) {
-    if(!condition) {
+    if (!condition) {
         throw std::runtime_error(message);
     }
 }
@@ -230,7 +230,7 @@ int main() {
         std::cout<<"All process reader tests passed\n";
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Test failed: " << error.what() <<'\n';
+        std::cerr << "Test failed: " << error.what() << '\n';
         return 1;
     }
 }

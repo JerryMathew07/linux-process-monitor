@@ -21,7 +21,7 @@ public:
     TerminalSize size() const;
 
     void suspend();
- 
+
 private:
     void activate();
     void restore() noexcept;
